@@ -1,0 +1,33 @@
+// KQL script
+// Use management commands in this script to configure your database items, such as tables, functions, materialized views, and more.
+
+
+.create-merge table station_status_raw (payload:dynamic, ingest_time:datetime) with (folder = "stream", docstring = "One row per Eventstream event (one station from data.stations[]). Raw, untyped.") 
+.create-or-alter table station_status_raw ingestion json mapping 'station_status_raw_json'
+```
+[{"Properties":{"Path":"$"},"column":"payload","datatype":""}]
+```
+.create-merge table station_status (station_id:string, num_bikes_available:int, num_ebikes_available:int, num_bikes_disabled:int, num_docks_available:int, num_docks_disabled:int, is_installed:bool, is_renting:bool, is_returning:bool, last_reported:datetime, poll_time:datetime, ingest_time:datetime) with (folder = "stream", docstring = "One row per station per poll, typed from station_status_raw by fn_parse_station_status().") 
+.create-or-alter function with (folder = "stream", docstring = "Types station_status_raw into the station_status schema. Used by the update policy.", skipvalidation = "true") fn_parse_station_status() {
+station_status_raw
+| extend _ingest = coalesce(ingest_time, ingestion_time())
+| extend _upd = tolong(payload.last_updated)
+| project
+station_id           = tostring(payload.station_id),
+num_bikes_available  = toint(payload.num_bikes_available),
+num_ebikes_available = toint(payload.num_ebikes_available),
+num_bikes_disabled   = toint(payload.num_bikes_disabled),
+num_docks_available  = toint(payload.num_docks_available),
+num_docks_disabled   = toint(payload.num_docks_disabled),
+is_installed         = case(tostring(payload.is_installed) in ("1", "true"), true, tostring(payload.is_installed) in ("0", "false"), false, bool(null)),
+is_renting           = case(tostring(payload.is_renting) in ("1", "true"), true, tostring(payload.is_renting) in ("0", "false"), false, bool(null)),
+is_returning         = case(tostring(payload.is_returning) in ("1", "true"), true, tostring(payload.is_returning) in ("0", "false"), false, bool(null)),
+last_reported        = unixtime_seconds_todatetime(tolong(payload.last_reported)),
+poll_time            = iff(isnotnull(_upd), unixtime_seconds_todatetime(_upd), _ingest),
+ingest_time          = _ingest
+}
+.alter table station_status_raw policy retention @'{"SoftDeletePeriod":"3.00:00:00","Recoverability":"Disabled"}'
+.alter table station_status_raw policy caching hotdata = time(1.00:00:00) hotindex = time(1.00:00:00)
+.alter table station_status policy retention @'{"SoftDeletePeriod":"30.00:00:00","Recoverability":"Disabled"}'
+.alter table station_status policy caching hotdata = time(7.00:00:00) hotindex = time(7.00:00:00)
+.alter table station_status policy update "[{\"IsEnabled\":true,\"Source\":\"station_status_raw\",\"Query\":\"fn_parse_station_status()\",\"IsTransactional\":false,\"PropagateIngestionProperties\":false,\"ManagedIdentity\":null}]"
