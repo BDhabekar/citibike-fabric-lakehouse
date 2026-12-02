@@ -220,7 +220,8 @@ The Eventstream writes each event whole into `payload` through the JSON mapping 
 | `ingest_time` | datetime |
 
 ### Other KQL objects
-- `mv_station_status_latest`: materialized view, `arg_max(poll_time, *) by station_id`.
+- `mv_station_status_latest`: materialized view, `arg_max(poll_time, *) by station_id`, folder `stream`. Built in T047 (Dec 2, 2026) with `backfill = true` from `kql/002_mv_station_status_latest.kql`; it returned 2,519 rows for 2,519 distinct stations, the same count as `station_status`. Fabric writes it to `DatabaseSchema.kql` without the backfill flag, which only matters at creation.
+- `kqs_citibike`: KQL queryset on `kqldb_citibike` with six saved tabs (T047): `q1_empty_now`, `q2_bikes_citywide_5m` (tumbling), `q3_station_min_15m_sliding` (sliding), `q4_stale_stations`, `q5_top10_empty_today`, `q6_polls_per_minute`. A readable copy is `kql/003_queryset_kqs_citibike.kql`. In the latest state the station feed gives uninstalled stations a `last_reported` of `1970-01-02` (Unix 86400), so they sit at the top of the stale list; T048 or the dashboard filters on `is_installed` where that matters.
 - `fn_stations_empty_now()`: stations with zero bikes, renting, in the latest state, with names from the shortcut to silver.
 - `fn_rush_hour_empty_15m()`: stations whose last 15 one-minute samples all had zero bikes, between 07:00–10:00 or 16:00–19:00 New York time on weekdays. This is what Activator watches.
 - `station_scd2_sc`: OneLake shortcut to `lh_silver.station_scd2` with query acceleration (T048).

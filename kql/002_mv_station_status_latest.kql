@@ -1,0 +1,23 @@
+// kql/002_mv_station_status_latest.kql
+// T047 · Latest state per station. Contract: docs/data-contracts.md §4.
+//
+// arg_max(poll_time, *) keeps, for each station_id, the whole row with the newest poll_time.
+// The view is materialized in the background as new rows land in station_status, so reading it
+// costs about 2,500 rows instead of a scan of every poll. backfill=true builds it from the rows
+// already in station_status; async returns an operation id at once (.show operations to follow it).
+// Syntax: Microsoft Learn, ".create materialized-view" (Applies to Microsoft Fabric), read Dec 2, 2026.
+//
+// Run once in a KQL queryset attached to kqldb_citibike. To change it later, use
+// .alter materialized-view (keeps the data), not drop and create.
+
+.create async ifnotexists materialized-view
+    with (backfill = true, docString = "Latest row per station from station_status (arg_max on poll_time).", folder = "stream")
+    mv_station_status_latest on table station_status
+{
+    station_status
+    | summarize arg_max(poll_time, *) by station_id
+}
+
+// Checks (run one at a time after the operation shows Completed):
+// .show materialized-view mv_station_status_latest
+// mv_station_status_latest | summarize rows = count(), stations = dcount(station_id)

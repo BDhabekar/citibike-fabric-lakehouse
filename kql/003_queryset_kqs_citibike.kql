@@ -1,0 +1,69 @@
+// kql/003_queryset_kqs_citibike.kql
+// T047 · The six saved queries of the KQL queryset kqs_citibike (data source: kqldb_citibike).
+// Fabric keeps the queryset in Git as fabric/kqs_citibike.KQLQueryset/RealTimeQueryset.json
+// (committed from the workspace). This file is a readable copy of the six tabs, taken from that
+// JSON after the commit, so a reviewer can read them without opening the workspace.
+// Times are UTC (ADR-009); "today" is the New York calendar day. Station names arrive with the
+// shortcut to lh_silver.station_scd2 (T048).
+//
+// Names to avoid in KQL found while building (Dec 2, 2026): "step" inside range() and "sample"
+// as a column name both fail to parse, because both are keywords; top takes one sort key only.
+
+// ---- Tab 1 · q1_empty_now ------------------------------------------------
+// Stations with zero bikes, installed and renting, in their latest state (names arrive in T048).
+mv_station_status_latest
+| where num_bikes_available == 0 and is_installed and is_renting
+| project station_id, num_docks_available, num_bikes_disabled, last_reported, poll_time
+| order by station_id asc
+
+// ---- Tab 2 · q2_bikes_citywide_5m ----------------------------------------
+// Tumbling 5-minute windows: bikes available city-wide, each station counted once per window (its last poll in it).
+station_status
+| where poll_time > ago(24h) and is_installed
+| summarize arg_max(poll_time, num_bikes_available, num_ebikes_available) by station_id, window_start = bin(poll_time, 5m)
+| summarize bikes = sum(num_bikes_available), ebikes = sum(num_ebikes_available), stations = count() by window_start
+| order by window_start asc
+| render timechart with (ycolumns = bikes, ebikes)
+
+// ---- Tab 3 · q3_station_min_15m_sliding ----------------------------------
+// Sliding 15-minute window, 1-minute hop: lowest bike count per station over the 15 minutes ending at each minute of the last hour.
+let win_len = 15m;
+let hop = 1m;
+let last_end = bin(now(), hop);
+station_status
+| where poll_time > last_end - 1h - win_len and is_installed
+| summarize arg_max(poll_time, num_bikes_available) by station_id, minute_start = bin(poll_time, hop)
+| extend window_end = range(minute_start + hop, minute_start + win_len, hop)
+| mv-expand window_end to typeof(datetime)
+| where window_end > last_end - 1h and window_end <= last_end
+| summarize min_bikes_15m = min(num_bikes_available), minutes_seen = count() by station_id, window_end
+| order by station_id asc, window_end asc
+
+// ---- Tab 4 · q4_stale_stations -------------------------------------------
+// Stale stations: last_reported older than 30 minutes in the latest state.
+mv_station_status_latest
+| where last_reported < now() - 30m
+| extend minutes_stale = datetime_diff('minute', now(), last_reported)
+| project station_id, last_reported, minutes_stale, is_installed, is_renting, poll_time
+| order by minutes_stale desc
+
+// ---- Tab 5 · q5_top10_empty_today ----------------------------------------
+// Top 10 stations by minutes with zero bikes today (New York calendar day), one sample per station per minute.
+let tz = "America/New_York";
+let day_start_utc = datetime_local_to_utc(startofday(datetime_utc_to_local(now(), tz)), tz);
+station_status
+| where poll_time >= day_start_utc and is_installed and is_renting
+| summarize arg_max(poll_time, num_bikes_available) by station_id, minute_start = bin(poll_time, 1m)
+| summarize minutes = count(), empty_minutes = countif(num_bikes_available == 0) by station_id
+| extend empty_pct = round(100.0 * empty_minutes / minutes, 1)
+| order by empty_minutes desc, station_id asc
+| take 10
+| project station_id, empty_minutes, minutes, empty_pct
+
+// ---- Tab 6 · q6_polls_per_minute -----------------------------------------
+// Ingestion health: rows landed per minute and the polls they make up. About 1 poll a minute is healthy; 0 means the stream stopped.
+station_status
+| where ingest_time > ago(2h)
+| summarize rows = count(), stations = count_distinct(station_id) by minute = bin(ingest_time, 1m)
+| extend polls = round(todouble(rows) / stations, 2)
+| order by minute desc

@@ -58,7 +58,7 @@ As an operations lead, I want every station's status landed every minute, so tha
 - **Sprint:** 3
 - **Depends on:** T046
 - **DP-700:** 2.3, 3.3
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/data-contracts.md §4
 **Do**
 1. Claude teaches `summarize ... by bin()`, `arg_max`, tumbling and sliding windows, and materialized views on the live table first.
