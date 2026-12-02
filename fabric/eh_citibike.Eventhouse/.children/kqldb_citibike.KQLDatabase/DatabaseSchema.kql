@@ -26,6 +26,7 @@ last_reported        = unixtime_seconds_todatetime(tolong(payload.last_reported)
 poll_time            = iff(isnotnull(_upd), unixtime_seconds_todatetime(_upd), _ingest),
 ingest_time          = _ingest
 }
+.create-or-alter materialized-view with (DocString = "Latest row per station from station_status (arg_max on poll_time).", Folder = "stream")  mv_station_status_latest on table station_status { station_status | summarize arg_max(poll_time, *) by station_id }
 .alter table station_status_raw policy retention @'{"SoftDeletePeriod":"3.00:00:00","Recoverability":"Disabled"}'
 .alter table station_status_raw policy caching hotdata = time(1.00:00:00) hotindex = time(1.00:00:00)
 .alter table station_status policy retention @'{"SoftDeletePeriod":"30.00:00:00","Recoverability":"Disabled"}'

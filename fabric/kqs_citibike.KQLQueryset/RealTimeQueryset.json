@@ -1,0 +1,51 @@
+{
+  "queryset": {
+    "version": "1.0.0",
+    "dataSources": [
+      {
+        "id": "1a91ccbe-2067-4f96-8944-e795b4f378d5",
+        "clusterUri": "",
+        "type": "Fabric",
+        "databaseItemId": "94d5f424-d3be-956c-461c-620d3937c388"
+      }
+    ],
+    "tabs": [
+      {
+        "id": "9c7b88f9-1796-4887-af61-984b4a1c28cf",
+        "content": "// Stations with zero bikes, installed and renting, in their latest state (names arrive in T048).\nmv_station_status_latest\n| where num_bikes_available == 0 and is_installed and is_renting\n| project station_id, num_docks_available, num_bikes_disabled, last_reported, poll_time\n| order by station_id asc",
+        "title": "q1_empty_now",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      },
+      {
+        "id": "268904b0-9270-47a7-8c46-63670335eba7",
+        "content": "// Tumbling 5-minute windows: bikes available city-wide, each station counted once per window (its last poll in it).\nstation_status\n| where poll_time > ago(24h) and is_installed\n| summarize arg_max(poll_time, num_bikes_available, num_ebikes_available) by station_id, window_start = bin(poll_time, 5m)\n| summarize bikes = sum(num_bikes_available), ebikes = sum(num_ebikes_available), stations = count() by window_start\n| order by window_start asc\n| render timechart with (ycolumns = bikes, ebikes)",
+        "title": "q2_bikes_citywide_5m",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      },
+      {
+        "id": "ffa46052-164b-4051-b4f0-1258efd29da6",
+        "content": "// Sliding 15-minute window, 1-minute hop: lowest bike count per station over the 15 minutes ending at each minute of the last hour.\nlet win_len = 15m;\nlet hop = 1m;\nlet last_end = bin(now(), hop);\nstation_status\n| where poll_time > last_end - 1h - win_len and is_installed\n| summarize arg_max(poll_time, num_bikes_available) by station_id, minute_start = bin(poll_time, hop)\n| extend window_end = range(minute_start + hop, minute_start + win_len, hop)\n| mv-expand window_end to typeof(datetime)\n| where window_end > last_end - 1h and window_end <= last_end\n| summarize min_bikes_15m = min(num_bikes_available), minutes_seen = count() by station_id, window_end\n| order by station_id asc, window_end asc",
+        "title": "q3_station_min_15m_sliding",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      },
+      {
+        "id": "bd86791d-037d-4f63-b99a-d9db7eb95840",
+        "content": "// Stale stations: last_reported older than 30 minutes in the latest state.\nmv_station_status_latest\n| where last_reported < now() - 30m\n| extend minutes_stale = datetime_diff('minute', now(), last_reported)\n| project station_id, last_reported, minutes_stale, is_installed, is_renting, poll_time\n| order by minutes_stale desc",
+        "title": "q4_stale_stations",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      },
+      {
+        "id": "ec8fffe7-584d-4c1c-99f9-9095bde5215d",
+        "content": "// Top 10 stations by minutes with zero bikes today (New York calendar day), one sample per station per minute.\nlet tz = \"America/New_York\";\nlet day_start_utc = datetime_local_to_utc(startofday(datetime_utc_to_local(now(), tz)), tz);\nstation_status\n| where poll_time >= day_start_utc and is_installed and is_renting\n| summarize arg_max(poll_time, num_bikes_available) by station_id, minute_start = bin(poll_time, 1m)\n| summarize minutes = count(), empty_minutes = countif(num_bikes_available == 0) by station_id\n| extend empty_pct = round(100.0 * empty_minutes / minutes, 1)\n| order by empty_minutes desc, station_id asc\n| take 10\n| project station_id, empty_minutes, minutes, empty_pct",
+        "title": "q5_top10_empty_today",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      },
+      {
+        "id": "ec394a8f-0b57-406b-b1ed-46c7b48239e9",
+        "content": "// Ingestion health: rows landed per minute and the polls they make up. About 1 poll a minute is healthy; 0 means the stream stopped.\nstation_status\n| where ingest_time > ago(2h)\n| summarize rows = count(), stations = count_distinct(station_id) by minute = bin(ingest_time, 1m)\n| extend polls = round(todouble(rows) / stations, 2)\n| order by minute desc",
+        "title": "q6_polls_per_minute",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      }
+    ]
+  }
+}
