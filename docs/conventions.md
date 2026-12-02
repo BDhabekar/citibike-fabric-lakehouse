@@ -119,6 +119,7 @@ A notebook that finds an error-severity check above its threshold raises an exce
 - Azure Boards: the Azure Boards GitHub app connects this repo to `dev.azure.com/bdhabekar-citibike` (project `citibike-fabric-lakehouse`). Repo cards stay the source of truth; Azure Boards is the tracking view.
 - Tags: `vMAJOR.MINOR.PATCH` on `main` after each release to prod.
 - Fabric's default commit message ("Committing N items from workspace <id>") carries the workspace id, and the first sync of a new connection commits with it by itself (T011, ADR-026). Every commit from the Source control pane is typed as `T0xx: ...`; the default is never accepted.
+- `es_station_status` stays an uncommitted new item in the Source control pane of `ws-citibike-dev` for good (ADR-007, T046). Every workspace commit ticks its own items one by one and leaves it unticked; the select-all box is never used.
 - Identity in this repo: `user.email = 166133418+BDhabekar@users.noreply.github.com`, `user.name = BDhabekar`.
 - Never committed: secrets, tokens, `.pbix` files, data files other than `seed/`, anything under `evidence/` (screenshots live in a private repo).
 

@@ -33,12 +33,12 @@ As an operations lead, I want every station's status landed every minute, so tha
 #### T046 · `es_station_status`: the live poller, built from the runbook
 - **Story:** US018
 - **ADO:** #84
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 3
 - **Depends on:** T013, T045
 - **DP-700:** 2.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-007, docs/risks.md R1
 **Do**
 1. Claude first writes `docs/runbooks/eventstream.md`: every setting of the source (from T013), the destination (Eventhouse `kqldb_citibike`, table `station_status_raw`, direct ingestion, JSON), and how to stop and start it.
@@ -46,9 +46,9 @@ As an operations lead, I want every station's status landed every minute, so tha
 3. After 5 minutes: `station_status_raw | count` and `station_status | summarize dcount(station_id), max(ingest_time)`.
 4. Source control will show the Eventstream as not supported or failing to commit; leave it uncommitted (ADR-007) and note what the pane says.
 **Acceptance**
-- [ ] `station_status` grows every minute with about two thousand stations per poll.
-- [ ] The runbook is enough to rebuild the item with no other help (Bharat says so).
-**Result:** —
+- [x] `station_status` grows every minute with about two thousand stations per poll.
+- [x] The runbook is enough to rebuild the item with no other help (Bharat says so).
+**Result:** es_station_status built by Claude from docs/runbooks/eventstream.md and running in dev: HTTP source (conn_gbfs_station_status, 60 s, /data/stations) to Eventhouse direct ingestion, data connection dc_es_station_status into station_status_raw with the existing mapping station_status_raw_json (the wizard's default would have split events into 13 new columns). 7 polls = 17,633 rows, 2,519 stations each, ingest_time always set, 0 ingestion failures. Source control offers the eventstream as a new item (no 'not supported' message); left uncommitted per ADR-007. Runbook acceptance decided by Claude on Bharat's 'decide yourself', on the strength of the dev build.
 
 #### T047 · Latest-state view and the KQL queryset with windowing
 - **Story:** US018
