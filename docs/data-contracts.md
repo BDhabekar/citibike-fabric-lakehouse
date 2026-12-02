@@ -199,8 +199,10 @@ The Eventhouse table `station_status` exposed through OneLake availability (ADR-
 | `payload` | dynamic |
 | `ingest_time` | datetime (`ingestion_time()` at the update policy) |
 
+The Eventstream writes each event whole into `payload` through the JSON mapping `station_status_raw_json` (`$` → `payload`); `ingest_time` stays empty here and the update policy stamps the typed row with `ingestion_time()` (T045).
+
 ### `station_status`
-**Grain:** one row per station per poll. Retention 30 days; caching 7 days. Filled by the update policy `fn_parse_station_status()` from `station_status_raw` (no `mv-expand`: one event is one station, as T013 found).
+**Grain:** one row per station per poll. Retention 30 days; caching 7 days. Filled by the update policy `fn_parse_station_status()` from `station_status_raw` (no `mv-expand`: one event is one station, as T013 found). The update policy is not transactional: Kusto refuses `ingestion_time()` in a transactional update policy on a table that takes streaming ingestion, which an Eventhouse table does by default (T045, Dec 2, 2026). Flags arrive as `0/1`; the function also accepts `true/false`.
 
 | Column | Type |
 |---|---|

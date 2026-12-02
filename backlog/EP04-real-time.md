@@ -12,12 +12,12 @@ As an operations lead, I want every station's status landed every minute, so tha
 #### T045 · Eventhouse, KQL database, tables, policies and the update policy
 - **Story:** US018
 - **ADO:** #83
-- **Owner:** Claude writes, Bharat runs
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 3
 - **Depends on:** T019
 - **DP-700:** 2.3, 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §4, docs/risks.md R1 (the event shape from T013)
 **Do**
 1. Bharat: `ws-citibike-dev` → New item → Eventhouse → `eh_citibike`; rename its database to `kqldb_citibike`. Leave minimum consumption off.
@@ -26,9 +26,9 @@ As an operations lead, I want every station's status landed every minute, so tha
 4. Claude tests the function by ingesting one sample payload inline (`.ingest inline`) and reading `station_status`.
 5. Commit the workspace.
 **Acceptance**
-- [ ] Both tables and the update policy exist; the inline sample produces typed rows.
-- [ ] `kql/001_tables_and_policies.kql` committed.
-**Result:** —
+- [x] Both tables and the update policy exist; the inline sample produces typed rows.
+- [x] `kql/001_tables_and_policies.kql` committed.
+**Result:** eh_citibike (Capacity Planner Off; the minimum consumption switch is now this) and kqldb_citibike exist in dev, committed from Fabric in bad692f (the database is stored under fabric/eh_citibike.Eventhouse/.children/); kql/001_tables_and_policies.kql made both tables, the JSON mapping station_status_raw_json for T046, retention 3d/30d, caching 1d/7d, fn_parse_station_status() and the update policy, all 9 commands Completed on a rerun; the update policy is non-transactional because Kusto refuses ingestion_time() in a transactional policy on a streaming table; two inline sample events (flags 0/1 and true/false) gave typed rows, then both tables were cleared; ADR-030 proposed for the query URI in the public Git definition.
 
 #### T046 · `es_station_status`: the live poller, built from the runbook
 - **Story:** US018

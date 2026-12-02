@@ -1,0 +1,73 @@
+// kql/001_tables_and_policies.kql
+// T045 · KQL database kqldb_citibike in Eventhouse eh_citibike.
+// Contract: docs/data-contracts.md §4. Event shape: docs/risks.md, R1 spike result (T013):
+// one Eventstream event is one station from data.stations[], so the parse has no mv-expand.
+//
+// Run the whole file as one batch in a KQL queryset attached to kqldb_citibike.
+// Every command is create-merge, create-or-alter or alter, so the script can be run again.
+
+.execute database script with (ContinueOnErrors = false) <|
+//
+// 1. Raw landing table: the Eventstream writes each event whole into payload.
+.create-merge table station_status_raw (
+    payload: dynamic,
+    ingest_time: datetime
+) with (docstring = "One row per Eventstream event (one station from data.stations[]). Raw, untyped.", folder = "stream")
+//
+// JSON mapping for the Eventstream destination (T046): the whole event goes into payload.
+// ingest_time is not in the event; the update policy stamps it.
+.create-or-alter table station_status_raw ingestion json mapping "station_status_raw_json"
+    '[{"column":"payload","Properties":{"Path":"$"}}]'
+//
+// 2. Typed table, one row per station per poll.
+.create-merge table station_status (
+    station_id: string,
+    num_bikes_available: int,
+    num_ebikes_available: int,
+    num_bikes_disabled: int,
+    num_docks_available: int,
+    num_docks_disabled: int,
+    is_installed: bool,
+    is_renting: bool,
+    is_returning: bool,
+    last_reported: datetime,
+    poll_time: datetime,
+    ingest_time: datetime
+) with (docstring = "One row per station per poll, typed from station_status_raw by fn_parse_station_status().", folder = "stream")
+//
+// 3. Retention and caching: raw 3 days kept, 1 day hot; typed 30 days kept, 7 days hot.
+.alter-merge table station_status_raw policy retention softdelete = 3d recoverability = disabled
+.alter table station_status_raw policy caching hot = 1d
+.alter-merge table station_status policy retention softdelete = 30d recoverability = disabled
+.alter table station_status policy caching hot = 7d
+//
+// 4. Parse function. GBFS sends the flags as 0/1 (T013); true/false is accepted too.
+// poll_time: the feed's last_updated when an event carries it (T013 found it never does
+// with the /data/stations pointer), otherwise the ingestion time.
+.create-or-alter function with (docstring = "Types station_status_raw into the station_status schema. Used by the update policy.", folder = "stream")
+fn_parse_station_status() {
+    station_status_raw
+    | extend _ingest = coalesce(ingest_time, ingestion_time())
+    | extend _upd = tolong(payload.last_updated)
+    | project
+        station_id           = tostring(payload.station_id),
+        num_bikes_available  = toint(payload.num_bikes_available),
+        num_ebikes_available = toint(payload.num_ebikes_available),
+        num_bikes_disabled   = toint(payload.num_bikes_disabled),
+        num_docks_available  = toint(payload.num_docks_available),
+        num_docks_disabled   = toint(payload.num_docks_disabled),
+        is_installed         = case(tostring(payload.is_installed) in ("1", "true"), true, tostring(payload.is_installed) in ("0", "false"), false, bool(null)),
+        is_renting           = case(tostring(payload.is_renting) in ("1", "true"), true, tostring(payload.is_renting) in ("0", "false"), false, bool(null)),
+        is_returning         = case(tostring(payload.is_returning) in ("1", "true"), true, tostring(payload.is_returning) in ("0", "false"), false, bool(null)),
+        last_reported        = unixtime_seconds_todatetime(tolong(payload.last_reported)),
+        poll_time            = iff(isnotnull(_upd), unixtime_seconds_todatetime(_upd), _ingest),
+        ingest_time          = _ingest
+}
+//
+// 5. Update policy: every ingestion into station_status_raw runs the function into station_status.
+// Not transactional. An Eventhouse table takes streaming ingestion by default, and Kusto refuses
+// ingestion_time() in a transactional update policy on a streaming source (T045, Dec 2, 2026:
+// "Using ingestion_time() function in transactional update policy queries is not supported
+// for streaming ingestion"). Non-transactional keeps the contract's ingest_time and streaming;
+// a failed parse leaves the raw rows in place (3 days) and shows in .show ingestion failures.
+.alter table station_status policy update @'[{"IsEnabled": true, "Source": "station_status_raw", "Query": "fn_parse_station_status()", "IsTransactional": false, "PropagateIngestionProperties": false}]'

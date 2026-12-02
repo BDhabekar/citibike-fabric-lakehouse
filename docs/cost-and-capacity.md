@@ -55,7 +55,7 @@ The last capacity row is the trap. Every guardrail below exists to stop it.
 2. **Budget first.** Before the capacity exists, a ₹500 monthly budget on the subscription, alerts at 50%, 90% and 100% to Gmail, and the same mail checks ADE HQ already runs.
 3. **Paused by default.** Resume for a session, pause at the end of it. Write the resume and pause times in the ADE HQ log.
 4. **A nightly automatic pause.** An Azure Automation runbook (or a Logic App) suspends the capacity at 23:00 IST every night, so a forgotten resume costs one evening, not a month. Built and tested before the first resume.
-5. **No always-on streaming.** The Eventstream is stopped and the Eventhouse has no minimum consumption set. The live path is a trial-only feature unless a decision says otherwise.
+5. **No always-on streaming.** The Eventstream is stopped and the Eventhouse has no minimum consumption set (the switch is now called Capacity Planner on the Eventhouse ribbon, "previously known as Always-on" per Microsoft Learn, "Schedule smart Eventhouse capacity control"; read Off on `eh_citibike` in T045, Dec 2, 2026). The live path is a trial-only feature unless a decision says otherwise.
 6. **No extra billing switches.** Autoscale Billing for Spark off. Capacity overage (preview, billed at three times the pay-as-you-go rate) off. OneLake disaster-recovery storage off.
 7. **Read the cost by meter** the day after every use (the habit from the Olist project).
 
