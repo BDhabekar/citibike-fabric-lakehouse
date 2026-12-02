@@ -12,7 +12,7 @@
     "tabs": [
       {
         "id": "68032e7e-f203-4b37-894e-29c301d8e890",
-        "content": "mv_station_status_latest | summarize rows = count(), stations_exact = count_distinct(station_id), dup_ids = countif(isempty(station_id)), source_stations_exact = toscalar(station_status | summarize count_distinct(station_id))",
+        "content": "union withsource = T station_status_raw, station_status\n| summarize rows = count() by T",
         "title": "Tab",
         "dataSourceId": "de593fce-0962-4bca-8e68-8016de7dbd7a"
       }
