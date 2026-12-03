@@ -5,18 +5,6 @@
 # META {
 # META   "kernel_info": {
 # META     "name": "synapse_pyspark"
-# META   },
-# META   "dependencies": {
-# META     "lakehouse": {
-# META       "default_lakehouse": "79d7a0d9-31ad-4377-b409-8d9e0c871367",
-# META       "default_lakehouse_name": "lh_bronze",
-# META       "default_lakehouse_workspace_id": "da351208-1c1d-4168-ae50-2a58f4918f71",
-# META       "known_lakehouses": [
-# META         {
-# META           "id": "79d7a0d9-31ad-4377-b409-8d9e0c871367"
-# META         }
-# META       ]
-# META     }
 # META   }
 # META }
 
@@ -26,11 +14,24 @@
 # 
 # **Purpose.** Load every landed JSON file not yet in bronze into its bronze table, one row per file, with the file's lineage. Spark Structured Streaming with `trigger(availableNow=True)` and one checkpoint per source, so each run reads exactly the files the last run did not (ADR-008).
 # 
-# **Inputs.** `Files/bronze/<source_id>/ingest_date=YYYY-MM-DD/run_id=<run_id>/*.json` in `lh_bronze` (default lakehouse). Parameters `run_id` and `source_ids` (comma list).
+# **Inputs.** `Files/bronze/<source_id>/ingest_date=YYYY-MM-DD/run_id=<run_id>/*.json` in `lh_bronze`, which the first code cell makes the session's default lakehouse by name, so no lakehouse or workspace id is stored in Git (ADR-032). Parameters `run_id` and `source_ids` (comma list).
 # 
 # **Outputs.** Delta tables `bronze_weather` (`weather_archive`, `weather_forecast`) and `bronze_gbfs` (`gbfs_station_information`, `gbfs_system_regions`), contract in `docs/data-contracts.md` §2. Checkpoints in `Files/_checkpoints/<source_id>/`. Exit JSON per `docs/conventions.md` §6, with the rows written per source in `message`.
 # 
 # **Built in** T029 (pass B: proven on `weather_archive`; the GBFS sources in T025, the forecast in T027).
+
+
+# CELL ********************
+
+# MAGIC %%configure
+# MAGIC {"defaultLakehouse": {"name": "lh_bronze"}}
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
 
 # PARAMETERS CELL ********************
 
@@ -205,6 +206,10 @@ def load_source(source_id, written):
 
 def main():
     ids = parse_source_ids(source_ids)
+    # Every path here is relative to the default lakehouse. Without it, each source would look
+    # empty and the run would "succeed" with 0 rows, so fail loudly instead.
+    if not notebookutils.fs.exists("Files/bronze"):
+        raise RuntimeError("Files/bronze not found: the session's default lakehouse must be lh_bronze (first code cell)")
     written = {}
     for source_id in ids:
         load_source(source_id, written)
