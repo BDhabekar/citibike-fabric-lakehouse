@@ -111,29 +111,33 @@ As an analyst, I want every hour of weather since the backfill start, so that de
 #### T024 · Parameterise the weather pipeline: watermark, overlap window, monthly chunks, logging
 - **Story:** US008
 - **ADO:** #42
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 90 min
 - **Sprint:** 4
 - **Depends on:** T021, T023
 - **DP-700:** 1.4, 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §1, §3, §6; docs/decisions.md ADR-018
 **Do**
 1. Parameters: `run_id` (default `manual`), `parent_run_id` (default empty). Library variables: `vl_citibike` (`weather_latitude`, `weather_longitude`, `weather_hourly_vars`, `env_name`).
 2. `sp_run_start` → `lkp_watermark` (`SELECT watermark_value FROM ctl.watermark WHERE source_id = 'weather_archive'`).
 3. `set_v_from`: watermark minus 7 days (the overlap that catches the archive's late days); `set_v_to`: yesterday (UTC). Claude gives the expression building blocks; Bharat writes the expressions.
    - Note from T020: `ctl.watermark` for `weather_archive` is seeded at `2026-04-01`, the first day to load, so watermark minus 7 days would start the first window on 2026-03-25. Decide here whether `set_v_from` is clamped to `weather_backfill_start` (the dev value is the same date) or the seed is moved one day earlier.
+   - Decided in T024 (Dec 3, 2026): clamped. `v_from` = the later of (watermark − 7 days) and `weather_backfill_start`, so the seed keeps meaning "first day to load" in every environment and prod (backfill start 2026-07-01) cannot reach back before its own start. `v_to` is built from `pipeline().TriggerTime`, not `utcNow()`, so every activity of one run agrees on "yesterday".
 4. `lkp_windows`: `EXEC ctl.usp_weather_windows @from_date, @to_date`.
    - Note from T021: `start_date` and `end_date` come back as text `YYYY-MM-DD` (varchar(10)), not as a date type, so `@item().start_date` goes straight into the URL; what a date column would look like in the Lookup output was not checked.
 5. `fe_windows` (sequential) → `cp_weather_archive` with the relative URL built from the window and the library variables, and the sink path from `run_id` and the window.
+   - Built (T024): the path part of the URL comes from `weather_archive_url` itself, `join(skip(split(<url>, '/'), 3), '/')` = `v1/archive`, so no URL is typed; the connection keeps only the host (ADR-031). A hand run (`run_id` = `manual`) becomes `manual-<yyyyMMddHHmmss>` of the trigger time in `set_v_run_id`, as `docs/data-contracts.md` §1 asks. Copy retry 2 after 30 s.
 6. `sp_watermark_set` to `v_to` after the loop; `sp_run_end` with a JSON built from the loop count.
+   - Built (T024): a failure path as well. `fe_windows` Failed → `sp_run_end_failed` (status `failed`, the window in the message, watermark not moved) → `fail_run` (a Fail activity, so the run still reports Failed instead of being swallowed by the handler). Not yet forced to fail; T067 plants a failure.
+   - Found in T024: in Fabric `@pipeline().Pipeline` returns the pipeline's item id, not its name (the first two runs logged `c8419d3a-...` as `pipeline_name`); `@pipeline().PipelineName` gives the name. `docs/conventions.md` §3.
    - Note from T021: a Warehouse UPDATE conflicts with any other UPDATE on the same table at that moment (error 24556, Microsoft Learn "Transactions in Fabric Data Warehouse"), and `sp_run_end` and `sp_watermark_set` both UPDATE. Set retry 2 after 30 seconds on both Stored procedure activities.
 7. Run twice. Second run: same windows re-fetched, new files in a new `run_id` folder, watermark unchanged.
 **Acceptance**
-- [ ] No URL, latitude or date is typed anywhere in the pipeline (all from parameters, the library or lookups).
-- [ ] Watermark moved to yesterday; `ctl.run_log` has two started/succeeded pairs.
-- [ ] A second run is green and lands files under its own `run_id`.
-**Result:** —
+- [x] No URL, latitude or date is typed anywhere in the pipeline (all from parameters, the library or lookups).
+- [x] Watermark moved to yesterday; `ctl.run_log` has two started/succeeded pairs.
+- [x] A second run is green and lands files under its own `run_id`.
+**Result:** pl_ingest_weather_archive in dev reads the watermark, fetches (watermark - 7 days, clamped to weather_backfill_start) to yesterday in month windows, moves the watermark only after the loop, logs to ctl.run_log; 3 runs green (9 windows, then 2 and 2), watermark 2026-12-02, workspace commit a06b5370. Fabric's @pipeline().Pipeline is the item id; PipelineName is used.
 
 ### US009 · Station reference data every day
 As an analyst, I want a daily snapshot of the station list and regions, so that station history can be built from it.

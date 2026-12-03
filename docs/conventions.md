@@ -60,6 +60,12 @@ Nothing environment-specific is typed into a pipeline, notebook or procedure. Th
 
 Both notebook forms and the pipeline form returned the dev value: a Stored procedure activity on `wh_gold` took `@length(pipeline().libraryVariables.vl_citibike_env_name)` as an Int32 parameter and logged 3. Names are case-sensitive. Not tried: the `test` and `prod` value sets, a notebook run by a service principal (Microsoft's page says that is not supported yet), a notebook run from a pipeline Notebook activity.
 
+### Pipeline system variables and URLs (T024, Dec 3, 2026, dev)
+
+- `@pipeline().PipelineName` is the pipeline's name; `@pipeline().Pipeline` is its item id in Fabric (a GUID), although the Data Factory page lists it as the name. Use `PipelineName` wherever a name is logged (`ctl.usp_run_start`, the `details_json` of `ctl.usp_run_end`).
+- Dates of one run come from `@pipeline().TriggerTime`, never `utcNow()`, so a run that crosses midnight UTC still writes one `ingest_date` and asks for one "yesterday".
+- A connection holds only the host of an API (ADR-031). The relative URL takes the path from the library variable that holds the full URL: `join(skip(split(pipeline().libraryVariables.vl_citibike_weather_archive_url, '/'), 3), '/')` gives `v1/archive`. No URL is typed in the pipeline.
+
 ## 4. Notebook layout
 
 Every notebook has these cells, in this order:
