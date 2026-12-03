@@ -83,7 +83,7 @@ Rules:
 - No `display()`, `print()` of data or `.collect()` on large frames in committed code. Row counts come from Delta history or the write metrics.
 - No `.toPandas()` on anything but tiny frames.
 - Reusable functions go in `nb_lib_common` and get a unit test. A function in `nb_lib_common` takes and returns DataFrames or plain values, and never reads config or touches storage, so CI can test it without Fabric. The two exceptions are `get_config()` and `table_path()` (T022): they import `notebookutils` inside the function, check their arguments first, and are tested in CI against a stand-in module.
-- Default lakehouse: bronze notebooks attach `lh_bronze`; silver notebooks attach `lh_silver` and read bronze through its OneLake path built by `nb_lib_common.table_path()`.
+- Default lakehouse (ADR-032): set by name in the notebook's first code cell, `%%configure` with `{"defaultLakehouse": {"name": "lh_bronze"}}` for bronze notebooks and `lh_silver` for silver notebooks, which read bronze through its OneLake path built by `nb_lib_common.table_path()`. Nothing is attached in the notebook's Explorer: Fabric would write the lakehouse id and the workspace id into the public Git file. The cell goes first because a pipeline run fails when `%%configure` is anywhere else. In the Git file Fabric writes the cell as `# MAGIC` lines; a line magic such as `%run` stays a bare line (T029).
 
 ## 5. T-SQL in `wh_gold`
 

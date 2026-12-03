@@ -249,12 +249,12 @@ As a data engineer, I want every landed file turned into bronze rows exactly onc
 #### T029 · `nb_bronze_load_json` with Structured Streaming `availableNow`
 - **Story:** US012
 - **ADO:** #53
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 75 min
 - **Sprint:** 4
 - **Depends on:** T017, T024
 - **DP-700:** 2.1, 2.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-008, docs/data-contracts.md §1–2, docs/risks.md R5
 **Pass B (ADR-029).** Built and proved here on `weather_archive` only, the one JSON source that lands files in pass B. The code stays general over `source_ids`. The two GBFS sources go through it in T025 (pass C) and `weather_forecast` in T027 (version 1.1).
 **Do**
@@ -263,11 +263,12 @@ As a data engineer, I want every landed file turned into bronze rows exactly onc
 3. Checkpoint `Files/_checkpoints/<source_id>/`; `trigger(availableNow=True)`; `awaitTermination()`.
 4. Exit payload with rows written per source.
 5. Run with `source_ids` = `weather_archive`, then run again with no new files.
+6. *(Added Dec 3, ADR-032.)* The first code cell sets `lh_bronze` as the default lakehouse by name with `%%configure`; nothing is attached in the Explorer, so no lakehouse or workspace id reaches Git.
 **Acceptance**
-- [ ] `bronze_weather` matches the contract's columns and types (`bronze_gbfs` is checked in T025).
-- [ ] Second run writes 0 rows.
-- [ ] Row count equals the number of landed files per source.
-**Result:** —
+- [x] `bronze_weather` matches the contract's columns and types (`bronze_gbfs` is checked in T025).
+- [x] Second run writes 0 rows.
+- [x] Row count equals the number of landed files per source.
+**Result:** nb_bronze_load_json in dev (built by Claude, cells uploaded through the Fabric items API from a scratch notebook because typed code gets re-indented): readStream text/wholetext over Files/bronze/<source>/*/*/*.json, foreachBatch parses lineage with parse_landing_path and appends with txnAppId/txnVersion, checkpoint per source, availableNow; bronze_weather created by DDL with the contract types and NOT NULLs, partitioned by _ingest_date. Run 1 (default source_ids; the three other sources have no folder yet and report 0): 14 rows = 14 landed files (runs 1, 9, 2, 2), schema = contract, 0 bad envelopes; run 2: 0 rows; run 3 after ADR-032 (lakehouse by name, no Explorer attachment): 0 rows. Workspace commits 930b82a, 99627c8 (ids out of the Git file), 7c1db59 (unused import found by the CI notebook lint). _source_file carries ids, not names. Not run: source_ids=weather_archive alone, a pipeline Notebook activity.
 
 #### T030 · `nb_bronze_load_trips`
 - **Story:** US012

@@ -35,7 +35,7 @@ Type notation: Spark types for lakehouse tables, T-SQL types for the warehouse, 
 | `latitude` | double | yes | parsed from payload |
 | `longitude` | double | yes | |
 | `utc_offset_seconds` | int | yes | must be 0 (requests use `timezone=GMT`) |
-| `_source_file` | string | no | full OneLake path |
+| `_source_file` | string | no | full OneLake path as Spark reports it (`_metadata.file_path`): `abfss://<workspace id>@onelake.dfs.fabric.microsoft.com/<lakehouse id>/Files/...`, with ids, not names (seen in T029) |
 | `_ingest_date` | date | no | from the folder name |
 | `_run_id` | string | no | from the folder name |
 | `_ingest_ts` | timestamp | no | when bronze loaded it (UTC) |
