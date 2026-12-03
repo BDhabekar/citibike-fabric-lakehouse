@@ -81,6 +81,7 @@ Each decision has the options that were turned down, because "why not X?" is the
 **Decision.** `ws-citibike-dev` is connected to GitHub repo `BDhabekar/citibike-fabric-lakehouse`, branch `dev`, folder `/fabric`. A pull request `dev` → `main` with green checks is the release approval. Deployment pipeline `dp-citibike` (Development → Test → Production) promotes items. Variable library `vl_citibike` holds per-stage values. GitHub Actions runs unit tests, lint, JSON checks, a hard-coded-value scan and the backlog check on every pull request.
 **Turned down.** The `fabric-cicd` Python library run from Actions with a service principal (production-grade too, but needs a client secret stored in GitHub and more tenant settings, for no DP-700 benefit). One Git branch per stage (more merges, more to explain).
 **Consequence.** Lakehouse and warehouse data never travel through deployment; each stage loads its own data. Config rows are seeded after each deployment by `pl_post_deploy`.
+**Built (CI, T075, Dec 3, 2026).** `.github/workflows/ci.yml`, five jobs (`tests`, `lint`, `json`, `no-hardcoding`, `backlog`), details in `docs/conventions.md` §7.
 
 ## ADR-015 · Orchestration: pipelines run things, notebooks report back in one JSON shape
 **Decision.** Pipelines own order, retries, timeouts and logging. Every notebook ends with `notebookutils.notebook.exit(json.dumps(...))` using the exit contract in `docs/conventions.md` §6. The pipeline logs it with `ctl.usp_run_end`.

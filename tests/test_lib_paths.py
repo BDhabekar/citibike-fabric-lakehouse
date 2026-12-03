@@ -348,8 +348,9 @@ def test_parse_refuses_tricky_paths(nb_lib_common, path):
         nb_lib_common.parse_landing_path(path)
 
 def test_parse_error_message_is_cut_short(nb_lib_common):
-    try: nb_lib_common.parse_landing_path("x" * 10000)
-    except ValueError as e: assert len(str(e)) < 400
+    with pytest.raises(ValueError) as e:
+        nb_lib_common.parse_landing_path("x" * 10000)
+    assert len(str(e.value)) < 400
 
 @pytest.mark.parametrize("run_id", ["r" * 129, "ok\n", " r1", "r1 ", "ру1"])
 def test_landing_dir_refuses_more_run_ids(nb_lib_common, run_id):

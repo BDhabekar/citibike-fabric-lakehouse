@@ -17,8 +17,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADER = "# Fabric notebook source"
-CELL_MARK = re.compile(r"^# CELL \*+\s*$")
-BLOCK_MARK = re.compile(r"^# (METADATA|MARKDOWN|CELL) \*+\s*$")
+# A parameter cell is marked "# PARAMETERS CELL ****" (seen in T029, Dec 3, 2026).
+CELL_MARK = re.compile(r"^# (PARAMETERS )?CELL \*+\s*$")
+BLOCK_MARK = re.compile(r"^# (METADATA|MARKDOWN|CELL|PARAMETERS CELL) \*+\s*$")
 
 
 def notebook_file(name: str) -> Path:
@@ -85,6 +86,7 @@ def spark():
         .config("spark.ui.enabled", "false")
         .config("spark.sql.shuffle.partitions", "1")
         .config("spark.sql.session.timeZone", "UTC")  # same as env_citibike (T009)
+        .config("spark.sql.ansi.enabled", "false")  # Fabric Runtime 2.0 turns ANSI off; open-source Spark 4.1 turns it on (ADR-024, T075)
         .getOrCreate()
     )
     yield session

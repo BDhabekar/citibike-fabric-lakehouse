@@ -17,7 +17,7 @@ As a reviewer, I want tests and checks to run on every pull request, so that a b
 - **Sprint:** 4
 - **Depends on:** T016
 - **DP-700:** 1.2
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/conventions.md §3, §7; docs/risks.md R4; docs/decisions.md ADR-024
 **Pass B (ADR-029).** `tests/test_http.py` (T028) arrives with version 1.1; the `tests` job runs whatever is in `tests/`, so nothing here waits for it.
 **Do**

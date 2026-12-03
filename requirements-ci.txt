@@ -1,0 +1,5 @@
+# Pinned versions for CI (task T075). Fabric Runtime 2.0 = Spark 4.1.1, Python 3.13, Java 21 (ADR-024).
+# Change a pin only in a commit of its own, with the reason in the message.
+pyspark==4.1.1
+pytest==9.2.0
+ruff==0.17.6
