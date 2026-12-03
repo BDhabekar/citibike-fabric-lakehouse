@@ -260,3 +260,207 @@ def table_path(lakehouse, table):
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# CELL ********************
+
+# Data-quality rules (T032): docs/conventions.md §6 (exit payload "dq"), docs/data-contracts.md §3 (quarantine).
+# A rule is a dict: name, severity ("error" or "warn"), condition (Spark SQL, true for a GOOD row),
+# threshold_pct (the share of failing rows, 0-100, that still lets the run pass), optional reason.
+import math
+
+DQ_SEVERITIES = ("error", "warn")
+DQ_RULE_KEYS = ("name", "severity", "condition", "threshold_pct")
+DQ_RESULT_KEYS = ("table", "rule", "severity", "rows_checked", "rows_failed", "threshold_pct", "passed")
+_RULE_NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+class DataQualityError(RuntimeError):
+    """Raised by raise_if_failed when an error rule fails more rows than its threshold allows."""
+
+
+def _validate_rules(rules):
+    if not isinstance(rules, (list, tuple)) or not rules:
+        raise ValueError(f"rules must be a non-empty list of dicts, got {_preview(rules)}")
+    seen = set()
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"rules[{i}] must be a dict, got {_preview(rule)}")
+        missing = [key for key in DQ_RULE_KEYS if key not in rule]
+        if missing:
+            raise ValueError(f"rules[{i}] is missing {', '.join(missing)}")
+        unknown = sorted(set(rule) - set(DQ_RULE_KEYS) - {"reason"})
+        if unknown:
+            raise ValueError(f"rules[{i}] has unknown keys {', '.join(unknown)}")
+        name = rule["name"]
+        if not isinstance(name, str) or not _RULE_NAME_RE.fullmatch(name):
+            raise ValueError(
+                f"rules[{i}] name must be 1-64 lowercase letters, digits or '_', starting with a letter, "
+                f"got {_preview(name)}"
+            )
+        if name in seen:
+            raise ValueError(f"rule name {name} appears twice")
+        seen.add(name)
+        if rule["severity"] not in DQ_SEVERITIES:
+            raise ValueError(f"rule {name}: severity must be one of {DQ_SEVERITIES}, got {_preview(rule['severity'])}")
+        if not isinstance(rule["condition"], str) or not rule["condition"].strip():
+            raise ValueError(f"rule {name}: condition must be a non-empty Spark SQL expression")
+        threshold = rule["threshold_pct"]
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not math.isfinite(threshold)
+            or not 0 <= threshold <= 100
+        ):
+            raise ValueError(f"rule {name}: threshold_pct must be a number from 0 to 100, got {_preview(threshold)}")
+        if "reason" in rule and (not isinstance(rule["reason"], str) or not rule["reason"].strip()):
+            raise ValueError(f"rule {name}: reason, when given, must be non-empty text")
+
+
+def apply_rules(df, rules, table=None):
+    """Check df against rules and split it. Returns (good_df, bad_df, results).
+
+    A row fails a rule when the condition is false or null. bad_df holds the rows that fail at least
+    one error rule, with dq_rule and dq_reason set by the FIRST error rule (in list order) they fail.
+    Warn rules never move a row; they are only counted. results is a list of dicts with the keys of
+    DQ_RESULT_KEYS, ready for exit_payload(dq=...): passed is rows_failed / rows_checked * 100 <= threshold_pct.
+    table: the contract table name the results are reported under (None leaves it null).
+    Reads no storage of its own: one aggregation over df for the counts; good_df and bad_df stay lazy,
+    so cache df first when it is expensive to compute. ValueError for a bad rule or a condition that
+    does not parse, names an unknown column or is not boolean.
+    """
+    from pyspark.errors import AnalysisException
+
+    _validate_rules(rules)
+    if table is not None and (not isinstance(table, str) or not _TABLE_RE.fullmatch(table)):
+        raise ValueError(f"table must be a contract table name or None, got {_preview(table)}")
+    taken = [col for col in ("dq_rule", "dq_reason") if col in df.columns]
+    if taken:
+        raise ValueError(f"df already has {', '.join(taken)}; apply_rules adds them")
+
+    fails = []
+    for rule in rules:
+        try:
+            condition = F.expr(rule["condition"])
+            kind = df.select(condition.alias("_c")).schema["_c"].dataType.typeName()
+        except AnalysisException as exc:
+            raise ValueError(f"rule {rule['name']}: condition {rule['condition']!r} does not work on df: {exc}") from None
+        if kind != "boolean":
+            raise ValueError(f"rule {rule['name']}: condition {rule['condition']!r} gives {kind}, not boolean")
+        # A rule states what a good row looks like, so an unknown (null) answer counts as a failure.
+        fails.append(~F.coalesce(condition, F.lit(False)))
+
+    counts = df.agg(
+        F.count(F.lit(1)).alias("rows"),
+        *[F.sum(F.when(fail, 1).otherwise(0)).alias(f"f{i}") for i, fail in enumerate(fails)],
+    ).first()
+    rows_checked = counts["rows"]
+    results = []
+    for i, rule in enumerate(rules):
+        rows_failed = counts[f"f{i}"] or 0  # sum over no rows is null
+        failed_pct = rows_failed * 100.0 / rows_checked if rows_checked else 0.0
+        results.append({
+            "table": table,
+            "rule": rule["name"],
+            "severity": rule["severity"],
+            "rows_checked": rows_checked,
+            "rows_failed": rows_failed,
+            "threshold_pct": float(rule["threshold_pct"]),
+            "passed": failed_pct <= rule["threshold_pct"],
+        })
+
+    errors = [(rule, fail) for rule, fail in zip(rules, fails, strict=True) if rule["severity"] == "error"]
+    if not errors:
+        return df, df.limit(0).withColumns({"dq_rule": F.lit(None).cast("string"), "dq_reason": F.lit(None).cast("string")}), results
+    dq_rule, dq_reason = F.lit(None).cast("string"), F.lit(None).cast("string")
+    for rule, fail in reversed(errors):  # built from the last rule back, so the first failing rule wins
+        reason = rule.get("reason") or f"not true: {rule['condition']}"
+        dq_rule = F.when(fail, F.lit(rule["name"])).otherwise(dq_rule)
+        dq_reason = F.when(fail, F.lit(reason)).otherwise(dq_reason)
+    tagged = df.withColumns({"dq_rule": dq_rule, "dq_reason": dq_reason})
+    good_df = tagged.filter(F.col("dq_rule").isNull()).drop("dq_rule", "dq_reason")
+    bad_df = tagged.filter(F.col("dq_rule").isNotNull())
+    return good_df, bad_df, results
+
+
+def quarantine_frame(bad_df, run_id):
+    """Shape bad_df for a quarantine table (docs/data-contracts.md §3), without writing it.
+
+    Every column of the row as it arrived becomes a string (structs, arrays and maps as JSON), then
+    dq_rule, dq_reason, _run_id (this run) and _quarantined_ts follow. An arriving _run_id (a bronze
+    lineage column) is kept as _source_run_id, so this run's id does not overwrite it.
+    """
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError(f"run_id must be a non-empty string, got {_preview(run_id)}")
+    _validate_run_id(run_id)
+    missing = [col for col in ("dq_rule", "dq_reason") if col not in bad_df.columns]
+    if missing:
+        raise ValueError(f"bad_df has no {', '.join(missing)}; pass the bad_df that apply_rules returned")
+    if "_quarantined_ts" in bad_df.columns or "_source_run_id" in bad_df.columns:
+        raise ValueError("bad_df already has _quarantined_ts or _source_run_id")
+    arrived = []
+    for field in bad_df.schema.fields:
+        if field.name in ("dq_rule", "dq_reason"):
+            continue
+        col = F.col(f"`{field.name}`")
+        if field.dataType.typeName() in ("struct", "array", "map"):
+            value = F.to_json(col)
+        else:
+            value = col.cast("string")
+        arrived.append(value.alias("_source_run_id" if field.name == "_run_id" else field.name))
+    return bad_df.select(
+        *arrived,
+        F.col("dq_rule").cast("string").alias("dq_rule"),
+        F.col("dq_reason").cast("string").alias("dq_reason"),
+        F.lit(run_id).cast("string").alias("_run_id"),
+        F.current_timestamp().alias("_quarantined_ts"),
+    )
+
+
+def write_quarantine(bad_df, table, run_id):
+    """Append bad_df to quarantine_<table> in lh_silver (Delta, append only). Returns the rows written.
+
+    Writes nothing, and creates no empty table version, when bad_df has no rows. mergeSchema lets a
+    new source column arrive without failing the run; every column is a string, so no type can clash.
+    """
+    if not isinstance(table, str) or not _TABLE_RE.fullmatch(table):
+        raise ValueError(f"table must be a contract table name, got {_preview(table)}")
+    frame = quarantine_frame(bad_df, run_id)
+    path = table_path("lh_silver", f"quarantine_{table}")
+    frame = frame.persist()  # counted, then written: compute the bad rows once
+    try:
+        rows = frame.count()
+        if rows:
+            frame.write.format("delta").mode("append").option("mergeSchema", "true").save(path)
+    finally:
+        frame.unpersist()
+    return rows
+
+
+def raise_if_failed(results):
+    """Raise DataQualityError naming every error rule whose result did not pass; return None otherwise.
+
+    Warn rules never raise. Call it after write_quarantine, so the bad rows are kept before the run fails.
+    """
+    if not isinstance(results, (list, tuple)) or not all(isinstance(row, dict) for row in results):
+        raise ValueError(f"results must be the list apply_rules returned, got {_preview(results)}")
+    failed = []
+    for row in results:
+        missing = [key for key in DQ_RESULT_KEYS if key not in row]
+        if missing:
+            raise ValueError(f"result {_preview(row)} is missing {', '.join(missing)}")
+        if row["severity"] == "error" and not row["passed"]:
+            checked = row["rows_checked"]
+            pct = row["rows_failed"] * 100.0 / checked if checked else 0.0
+            failed.append(
+                f"{row['table'] or '(no table)'}.{row['rule']}: {row['rows_failed']} of {checked} rows "
+                f"({pct:.2f}%) over the {row['threshold_pct']:g}% threshold"
+            )
+    if failed:
+        raise DataQualityError("data-quality check failed: " + "; ".join(failed))
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
