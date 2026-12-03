@@ -17,7 +17,7 @@ As a reviewer, I want tests and checks to run on every pull request, so that a b
 - **Sprint:** 4
 - **Depends on:** T016
 - **DP-700:** 1.2
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/conventions.md §3, §7; docs/risks.md R4; docs/decisions.md ADR-024
 **Pass B (ADR-029).** `tests/test_http.py` (T028) arrives with version 1.1; the `tests` job runs whatever is in `tests/`, so nothing here waits for it.
 **Do**
@@ -26,9 +26,9 @@ As a reviewer, I want tests and checks to run on every pull request, so that a b
 3. Claude writes `tools/scan_hardcoded.py` and its own test.
 4. Commit on a branch `ci-setup`; Bharat pushes it and opens a pull request into `dev`; all jobs green; merge.
 **Acceptance**
-- [ ] Five jobs green on the pull request; link in the Result line.
-- [ ] A deliberately bad commit (a URL typed into a test notebook copy) fails `no-hardcoding`, then is reverted.
-**Result:** —
+- [x] Five jobs green on the pull request; link in the Result line.
+- [x] A deliberately bad commit (a URL typed into a test notebook copy) fails `no-hardcoding`, then is reverted.
+**Result:** CI in dev: PR #1 ci-setup -> dev (https://github.com/BDhabekar/citibike-fabric-lakehouse/pull/1), five jobs green on 3e641f2 (run 47175450604, 172 tests) and 75a63c1 (run 47176159147); bad commit bd48cba (archive URL typed into a probe copy of nb_lib_common) failed no-hardcoding only (run 47175866440), reverted in 75a63c1; merged as 4804c72. The scanner reads tracked files only, so a probe must be committed to fail it.
 
 #### T076 · Require the checks on `main`
 - **Story:** US026
