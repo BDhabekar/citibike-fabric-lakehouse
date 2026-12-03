@@ -40,7 +40,7 @@ Seen in T014 (Oct 28, 2026): the Contact information Email of the tenant admin u
 | `vl_citibike` active value set | `dev` | `test` | `prod` |
 | Roles | Bharat Admin | Bharat Admin | Bharat Admin; analyst Viewer |
 | Trip months loaded | 2026-04 | 2026-04 | 2026-07 onwards |
-| Eventstream | built by hand (runbook), stopped after T050 | none | built by hand (runbook), running |
+| Eventstream | built by hand (runbook); stopped Dec 3 after the T047 reading, on again only for T048–T050 | none | built by hand (runbook), running |
 | Schedules | off | off | `pl_daily` 11:30 IST daily; `pl_monthly_trips` 07:00 IST on the 8th |
 
 Seen in T006 (Oct 27, 2026): the three workspaces exist on the trial capacity (workspace type Fabric Trial, SKU FTL4, Central India) and sit in the domain `Mobility`. Workspace defaults read in dev (test and prod reported the same): Spark pool Starter Pool (memory optimized, medium nodes, 1 to 10 nodes), "Customize compute configurations for items" on, no default environment, Spark runtime 2.0 (Spark 4.1, Delta 4.2), which T006 recorded as a preview. Microsoft's lifecycle page, read on Oct 27 and last updated Jul 29, 2026, lists 2.0 as GA and 1.3 as end of support announced, so `env_citibike` (T009) uses 2.0 (ADR-024). OneLake settings: cache for shortcuts off, diagnostic events off, no lifecycle rules. Git, roles for the analyst and the other rows of the table are still to do in their own tasks.

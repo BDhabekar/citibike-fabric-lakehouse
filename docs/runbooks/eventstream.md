@@ -10,7 +10,7 @@ The HTTP source is a preview connector. Microsoft says it supports no CI/CD, nei
 
 - The workspace holds the Eventhouse `eh_citibike` with the KQL database `kqldb_citibike`, and `kql/001_tables_and_policies.kql` has been run in it (T045 in dev; T079 in prod). Check in a queryset on that database: `.show table station_status_raw ingestion mappings` lists `station_status_raw_json` with `[{"column":"payload","path":"$"}]`.
 - You are signed in to Fabric as the tenant admin, Admin or Contributor on the workspace.
-- Cost: trial capacity, ₹0. Polling every 60 s uses capacity units all day (T047 measures how many). In dev, stop the stream when the work that needs it is done (after T050, `docs/environments.md`).
+- Cost: trial capacity, ₹0. Polling every 60 s uses capacity units all day (T047 measures how many). In dev, run the stream only while a task needs it (T048 to T050, `docs/environments.md`); the dev stream path uses 81% of the F4 (T047, `docs/cost-and-capacity.md` §5).
 - If you drive the portal from a narrow window: the connection form and the Get data wizard put their right-hand buttons (Connect, Next, Finish) off screen. Widen the window, or press Tab from the last box to reach them.
 
 ## Values
@@ -90,7 +90,7 @@ Microsoft, "Pause and resume data streams" (last updated Sep 18, 2026): the HTTP
 - **Stop:** open `es_station_status` (it opens in Live view). Ribbon **Deactivate all**, or the toggle on the source node `src_gbfs_station_status`. The source stops polling the feed, so nothing reaches the stream or `kqldb_citibike`, and the poller stops using capacity.
 - **Start:** ribbon **Activate all**, or the source toggle. Resume is "when streaming was last stopped". For a poller that only means it starts polling again; the minutes it was stopped are not back-filled, because the feed holds only the current status.
 - **Check:** within two minutes, `station_status | summarize max(ingest_time)` moves forward again (or, after a stop, stays put).
-- In dev, stop it after T050 (`docs/environments.md`); T047 measures the cost of a full day of polling first.
+- In dev it was stopped on Dec 3, 2026, after T047 measured a full day (81% of the F4 with the Eventhouse). Start it for T048, leave it on through T049, and stop it again in T050.
 
 ## Source control
 

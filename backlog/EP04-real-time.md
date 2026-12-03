@@ -88,6 +88,7 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 - **DP-700:** 2.3, 2.2
 - **Status:** todo
 - **Read first:** docs/decisions.md ADR-019, docs/data-contracts.md §4
+**Before starting (Dec 3, 2026).** The dev Eventstream `es_station_status` was stopped after T047's capacity reading. Start it first (`docs/runbooks/eventstream.md`, Stop and start) and leave it on through T049; T050 stops it.
 **Do**
 1. Claude explains native tables, OneLake shortcuts and query acceleration in Real-Time Intelligence, and when each fits.
 2. In `kqldb_citibike`: New → OneLake shortcut → `lh_silver` → table `station_scd2`, name `station_scd2_sc`, query acceleration **on**.
