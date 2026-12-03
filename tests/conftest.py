@@ -85,6 +85,7 @@ def spark():
         .config("spark.ui.enabled", "false")
         .config("spark.sql.shuffle.partitions", "1")
         .config("spark.sql.session.timeZone", "UTC")  # same as env_citibike (T009)
+        .config("spark.sql.ansi.enabled", "false")  # Fabric Runtime 2.0 turns ANSI off; open-source Spark 4.1 turns it on (ADR-024, T075)
         .getOrCreate()
     )
     yield session

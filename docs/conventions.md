@@ -48,7 +48,7 @@ Exactly as in `docs/data-contracts.md` §1. Never write outside `Files/bronze/`,
 | `weather_backfill_start` | `2026-04-01` | `2026-04-01` | `2026-07-01` |
 | `dq_max_reject_pct` | `1.0` | `1.0` | `1.0` |
 
-Nothing environment-specific is typed into a pipeline, notebook or procedure. The CI scan (T075) fails a pull request that contains any of these URLs outside `vl_citibike`, `docs/` or `tests/`.
+Nothing environment-specific is typed into a pipeline, notebook or procedure. The CI job `no-hardcoding` (`tools/scan_hardcoded.py`, T075) reads every `*_url` variable and the two coordinates from the library itself, value sets included, and fails a pull request that has any of them in a tracked file outside the library folder, `docs/`, `tests/`, `backlog/` or a Markdown file. The last two were added in T075 because the cards and the README quote the URLs as planning text, which deploys nothing. A coordinate counts only as a whole number.
 
 ### How the variables are read (proven in T018, Nov 3, 2026, dev, Runtime 2.0)
 
@@ -127,6 +127,7 @@ A notebook that finds an error-severity check above its threshold raises an exce
 - Fabric's default commit message ("Committing N items from workspace <id>") carries the workspace id, and the first sync of a new connection commits with it by itself (T011, ADR-026). Every commit from the Source control pane is typed as `T0xx: ...`; the default is never accepted.
 - `es_station_status` stays an uncommitted new item in the Source control pane of `ws-citibike-dev` for good (ADR-007, T046). Every workspace commit ticks its own items one by one and leaves it unticked; the select-all box is never used.
 - Identity in this repo: `user.email = 166133418+BDhabekar@users.noreply.github.com`, `user.name = BDhabekar`.
+- CI (`.github/workflows/ci.yml`, T075) runs on every pull request into `dev` or `main` and on every push to `dev`: `tests` (pytest on `tests/` with pyspark 4.1.1, Python 3.13 and Java 21, matching Fabric Runtime 2.0; the test Spark session turns `spark.sql.ansi.enabled` off as Fabric does), `lint` (`ruff check tests tools fabric`, rules in `ruff.toml`), `json` (`tools/check_fabric_json.py`), `no-hardcoding` (§3) and `backlog` (`tools/backlog.py check`). Pins live in `requirements-ci.txt` and change only in a commit of their own. Actions are pinned to a commit with the version in a comment. Run the same checks locally before a commit: `python -m pytest tests -q`, `ruff check tests tools fabric`, `python tools/check_fabric_json.py`, `python tools/scan_hardcoded.py`, `python tools/backlog.py check`.
 - Never committed: secrets, tokens, `.pbix` files, data files other than `seed/`, anything under `evidence/` (screenshots live in a private repo).
 
 ## 8. Units, rounding, names in reports

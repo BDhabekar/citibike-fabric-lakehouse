@@ -159,7 +159,7 @@ def cmd_check(_args) -> int:
         if a and a in seen_ado:
             problems.append(f"{tid}: ADO {a} already used by {seen_ado[a]}")
         seen_ado.setdefault(a, tid)
-    for sid, s in stories.items():
+    for sid in stories:
         if not any(t.story == sid for t in tasks.values()):
             problems.append(f"{sid}: story has no tasks")
     for fid in features:
