@@ -53,12 +53,12 @@ As an operations lead, I want every station's status landed every minute, so tha
 #### T047 · Latest-state view and the KQL queryset with windowing
 - **Story:** US018
 - **ADO:** #85
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 3
 - **Depends on:** T046
 - **DP-700:** 2.3, 3.3
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/data-contracts.md §4
 **Do**
 1. Claude teaches `summarize ... by bin()`, `arg_max`, tumbling and sliding windows, and materialized views on the live table first.
@@ -67,10 +67,10 @@ As an operations lead, I want every station's status landed every minute, so tha
 4. Commit the workspace.
 5. One day after T046 started the stream: open the Capacity Metrics app (Compute page) and read what the Eventstream and the Eventhouse used over 24 hours, in CU-seconds and as a share of the 345,600 CU-seconds an F4 has in a day. Claude writes both numbers into `docs/cost-and-capacity.md` §5 and under ADR-023. This is the measurement ADR-023 and ADR-029 left open.
 **Acceptance**
-- [ ] The materialized view returns one row per station.
-- [ ] Six saved queries run and are committed.
-- [ ] The 24-hour capacity reading of the stream is in `docs/cost-and-capacity.md` §5 (if the stream is less than a day old, the card stays open until it can be read).
-**Result:** —
+- [x] The materialized view returns one row per station.
+- [x] Six saved queries run and are committed.
+- [x] The 24-hour capacity reading of the stream is in `docs/cost-and-capacity.md` §5 (if the stream is less than a day old, the card stays open until it can be read).
+**Result:** mv_station_status_latest (one row per station, 2,519) and kqs_citibike with six saved queries in dev, committed from Fabric (fd58b16, b8144de); 24-hour reading on the F4 from the Capacity Metrics TimePoint Detail page: Eventstream 79,608 CU-s (23.0%), Eventhouse UpTime 200,460 CU-s (58.0%), together 81.0% of 345,600, no throttling; two stream paths (dev and prod) would not fit, recorded in docs/cost-and-capacity.md section 5 and ADR-023.
 
 ## FT16 · Hot path for operations
 

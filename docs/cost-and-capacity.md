@@ -69,7 +69,21 @@ The trial has no price, but it has a size. Watch it in the Capacity Metrics app 
 
 **Baseline read in T005 (Tue Oct 27, 2026; Compute page, 14-day view, data from Oct 26).** SKU F4 (the app labels it FTL4), average utilization 7.62%, peak 10.04%, no throttling, nothing rejected. Almost all of it came from one practice notebook session of about 2 h 21 min: 33,937 of the 34,705 CU-seconds in total. The lakehouse and its SQL endpoint spent the rest. With no work running, usage is near zero, so read 7.62% as the cost of one sitting, not an idle level. An F4 holds 4 x 86,400 = 345,600 CU-seconds a day, and 34,705 / 345,600 = 10.04%, which is exactly the peak: background work is spread over about 24 hours (from memory, unverified), so the peak is the sitting's total divided by a day's capacity. Rough budget: about ten sittings of that size a day before 100%, fewer when sittings overlap. This is the measured input for ADR-023 option (a). The app's own workspace is of type Power BI Pro (Workspace settings → Workspace type, Oct 27, 2026), so it is not assigned to the trial capacity and its refreshes do not spend F4 CU (my reading of the workspace type; Microsoft advises a Pro workspace for this reason). Source: Microsoft Fabric Capacity Metrics app, Compute page, read Oct 27, 2026.
 
-**Live stream, 24-hour reading (T047): pending.** `es_station_status` has been landing a poll a minute in `kqldb_citibike` since about 10:06 UTC on Wed Dec 2, 2026 (15:36 IST), per `q6_polls_per_minute`. The first full 24 hours end at about 10:06 UTC on Thu Dec 3. After that, the Compute page will show what the Eventstream and the Eventhouse used, in CU-seconds and as a share of 345,600. T047 stays open until those numbers are written here and under ADR-023.
+**Live stream, 24-hour reading (T047, read Thu Dec 3, 2026).** `es_station_status` has landed a poll a minute in `kqldb_citibike` since about 10:06 UTC on Wed Dec 2 (15:36 IST). Read on the Capacity Metrics app's TimePoint Detail page for the timepoint 21:24:00 IST on Thu Dec 3 (15:54 UTC; the app shows local time), whose background list holds every background operation smoothed into that timepoint, which is the 24 hours before it. The whole window falls after the stream started.
+
+| Item | CU-seconds in 24 h | Share of 345,600 | Average CU |
+|---|---|---|---|
+| Eventstream `es_station_status` | 79,608 | 23.0% | 0.92 |
+| Eventhouse `eh_citibike` (EventHouse UpTime) | 200,460 | 58.0% | 2.32 |
+| Stream path together | 280,069 | 81.0% | 3.24 |
+| Everything on the capacity in that window | 280,110 | 81.1% | 3.24 |
+
+- Eventstream by operation: Connector per vCore-hour 52,790 (15.3%), Eventstream per hour 19,181 (5.6%), Data traffic per GB 7,637 (2.2%), Processor per hour 0 (my reading: direct ingestion runs no processor), OneLake reads about 0. All three billed operations run for the full 86,400 seconds, so this part is flat whatever the stream carries.
+- Eventhouse: 1,431 UpTime operations, 85,680 seconds of uptime in the window. The minutes on screen were 255 CU-seconds each, which is 4.25 CU, the smallest minimum-consumption size Microsoft lists for an Eventhouse (Learn, "Manage and monitor an eventhouse"); the window's average is 2.32 CU, so many minutes billed less. Why, I did not check. Microsoft's page: UpTime counts the seconds an Eventhouse is active against the virtual cores autoscale gives it (Learn, "Eventhouse and KQL Database consumption", read Dec 3, 2026).
+- KQL database, queryset and lakehouses together: 41 CU-seconds.
+- Throttling 0 seconds, nothing rejected, no overage carried forward. The 14-day peak on the Compute page is 82.23%, which I read as this steady level plus the T047 build sitting.
+
+**What it means.** While the dev stream runs, 81% of the F4 is spoken for before any other work: about 65,500 CU-seconds a day are left, near two notebook sittings the size of T005's (34,705). A second copy of the stream path (prod, from T079) would need another 81%, so the two cannot run together on this capacity. Stopping only the Eventstream saves at most 23%; the Eventhouse is the larger part. Whether the Eventhouse stops billing when nothing is ingested or queried was not tested. Source: Microsoft Fabric Capacity Metrics app, Compute and TimePoint Detail pages, read Dec 3, 2026 (evidence in the private notes, T047-11 to T047-16).
 
 ## 6. Trial dates (filled in by T004)
 
