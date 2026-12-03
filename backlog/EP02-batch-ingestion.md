@@ -92,21 +92,21 @@ As an analyst, I want every hour of weather since the backfill start, so that de
 #### T023 · `pl_ingest_weather_archive` with fixed values, one month
 - **Story:** US008
 - **ADO:** #41
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 4
 - **Depends on:** T022
 - **DP-700:** 2.2
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/sources.md §1, docs/data-contracts.md §1
 **Do**
-1. New connection: REST, base URL `https://archive-api.open-meteo.com`, authentication Anonymous. Name it `conn_open_meteo_archive`.
-2. New pipeline `pl_ingest_weather_archive`. Copy activity `cp_weather_archive`: source REST, relative URL with the April 2026 query from `docs/sources.md` §1 typed in full; sink `lh_bronze` Files, folder `bronze/weather_archive/ingest_date=<today>/run_id=manual-<stamp>/`, file `weather_archive_2026-04-01_2026-04-30.json`, format JSON.
+1. New connection: HTTP, base URL `https://archive-api.open-meteo.com`, authentication Anonymous. Name it `conn_open_meteo_archive`. (REST until ADR-031: the REST connector fails on this API with "Found invalid data while decoding".)
+2. New pipeline `pl_ingest_weather_archive`. Copy activity `cp_weather_archive`: source HTTP, file format JSON, relative URL with the April 2026 query from `docs/sources.md` §1 typed in full; sink `lh_bronze` Files, folder `bronze/weather_archive/ingest_date=<today>/run_id=manual-<stamp>/`, file `weather_archive_2026-04-01_2026-04-30.json`, format JSON.
 3. Run. Open the file: the `hourly.time` array has 720 entries.
 **Acceptance**
-- [ ] The file exists in the contract path with 720 hours.
-- [ ] The run is green; its duration is in the Result line.
-**Result:** —
+- [x] The file exists in the contract path with 720 hours.
+- [x] The run is green; its duration is in the Result line.
+**Result:** Dec 3: pl_ingest_weather_archive in dev (workspace commit da6b252), cp_weather_archive copies the April 2026 archive through the HTTP connection conn_open_meteo_archive (ADR-031: the REST connector failed with 'Found invalid data while decoding') to Files/bronze/weather_archive/ingest_date=2026-12-03/run_id=manual-20261203165000/weather_archive_2026-04-01_2026-04-30.json; run 42565866 green in 18 s (copy 15 s), 40.739 KB, 720 hours from 2026-04-01T00:00 to 2026-04-30T23:00, no nulls. UI: a connection made from the Copy activity gets the user's first name added to its name.
 
 #### T024 · Parameterise the weather pipeline: watermark, overlap window, monthly chunks, logging
 - **Story:** US008

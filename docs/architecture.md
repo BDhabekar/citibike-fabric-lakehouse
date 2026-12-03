@@ -17,7 +17,7 @@ All three are public. Full details (URLs, parameters, response shapes, limits, l
 
 | Source | Kind | How often | Ingested by |
 |---|---|---|---|
-| Open-Meteo historical weather API | REST, JSON | backfill once, then daily | pipeline Copy activity (REST connector) |
+| Open-Meteo historical weather API | REST, JSON | backfill once, then daily | pipeline Copy activity (HTTP connector, ADR-031) |
 | Open-Meteo forecast API | REST, JSON | daily | notebook with `requests` (retries, backoff) |
 | GBFS `station_information` and `system_regions` | REST, JSON | daily snapshot | pipeline Copy activity, metadata-driven |
 | GBFS `station_status` | REST, JSON | every 60 seconds | Eventstream HTTP source |

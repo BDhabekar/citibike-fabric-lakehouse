@@ -71,6 +71,8 @@ Seen in T009 (Oct 27, 2026): `env_citibike` exists in `ws-citibike-dev` and is p
 
 Seen in T046 (Dec 2, 2026): `es_station_status` was built in `ws-citibike-dev` from `docs/runbooks/eventstream.md` and published at 15:32 IST: HTTP source `src_gbfs_station_status` (cloud connection `conn_gbfs_station_status`, anonymous, 60 s, pointer `/data/stations`) to an Eventhouse destination `dst_kqldb_station_status_raw` in direct ingestion mode, whose data connection `dc_es_station_status` writes into `station_status_raw` with the existing mapping `station_status_raw_json`. It is running; in dev it is stopped after T050, after T047 has read a day of its cost. Source control lists it as a new item and it is never committed (`docs/conventions.md` §7). The T013 spike connection `conn_spike_gbfs` still exists and is not used.
 
+Seen in T023 (Dec 3, 2026): `pl_ingest_weather_archive` exists in `ws-citibike-dev` and is committed to Git (`da6b252`). Its source is the cloud connection `conn_open_meteo_archive`, type HTTP, base URL `https://archive-api.open-meteo.com`, anonymous, privacy level None. Fabric added the signed-in user's first name to the end of the name typed when the connection was made from the Copy activity, as it did for the trip-file connection, and the name was then set back to `conn_open_meteo_archive` in Manage connections and gateways. A first connection of the same name with type REST was deleted the same evening (ADR-031). The landing file of the hand run is `Files/bronze/weather_archive/ingest_date=2026-12-03/run_id=manual-20261203165000/weather_archive_2026-04-01_2026-04-30.json` in `lh_bronze`.
+
 ## 5. What lives outside Fabric
 
 | What | Where |
