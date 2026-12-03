@@ -12,12 +12,12 @@ As an operator, I want every silver load to record which checks ran and how many
 #### T032 · DQ runner and quarantine writer in `nb_lib_common`
 - **Story:** US013
 - **ADO:** #59
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 4
 - **Depends on:** T029
 - **DP-700:** 2.2, 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §6, docs/data-contracts.md §3 (quarantine)
 **Do**
 1. A rule is a dict: `name`, `severity` (`error`/`warn`), `condition` (a Spark SQL expression that is true for a *good* row), `threshold_pct`.
@@ -25,9 +25,9 @@ As an operator, I want every silver load to record which checks ran and how many
 3. `write_quarantine(bad_df, table, run_id)` appends to `quarantine_<table>` in `lh_silver`.
 4. `raise_if_failed(results)` raises with a readable message when any error rule exceeds its threshold.
 **Acceptance**
-- [ ] The three functions exist; `apply_rules` never reads storage (testable in CI).
-- [ ] A scratch run on 10 made-up rows routes the 2 bad rows to quarantine with the right reasons.
-**Result:** —
+- [x] The three functions exist; `apply_rules` never reads storage (testable in CI).
+- [x] A scratch run on 10 made-up rows routes the 2 bad rows to quarantine with the right reasons.
+**Result:** nb_lib_common has apply_rules, quarantine_frame, write_quarantine, raise_if_failed and DataQualityError (Fabric commit 5db8b59, byte-identical to the tested file); 44 tests in tests/test_lib_dq.py. Scratch run in dev on 10 made-up hours: 8 good, 2 quarantined to lh_silver quarantine_t032_scratch (temperature_in_range 61.0, precipitation_not_negative -0.2, reasons as written), all columns strings plus _quarantined_ts; thresholds at 5% raised DataQualityError naming both rules. Arriving _run_id kept as _source_run_id.
 
 #### T033 · Tests for the DQ runner
 - **Story:** US013

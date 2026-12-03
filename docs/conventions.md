@@ -116,7 +116,9 @@ Every notebook returns this JSON as its exit value. The pipeline passes it to `c
 }
 ```
 
-A notebook that finds an error-severity check above its threshold raises an exception after writing quarantine rows, so the pipeline's failure path runs. `status` is then never returned; the pipeline logs the error text instead.
+The `dq` list comes from `apply_rules(df, rules, table)` in `nb_lib_common` (T032). A rule is a dict: `name` (lowercase), `severity` (`error` or `warn`), `condition` (a Spark SQL expression that is true for a good row; false or null counts as a failure), `threshold_pct` (0 to 100), and an optional `reason` for `dq_reason`. `passed` means failed rows ÷ rows checked × 100 ≤ `threshold_pct`. Error rules move a failing row to quarantine; warn rules are only counted. The order in a notebook is `apply_rules`, `write_quarantine`, `raise_if_failed`, then the write of the good rows.
+
+A notebook that finds an error-severity check above its threshold raises an exception after writing quarantine rows, so the pipeline's failure path runs. `raise_if_failed` raises `DataQualityError` (a `RuntimeError`) naming each failed rule, for example `weather.precipitation_not_negative: 3 of 10 rows (30.00%) over the 25% threshold`. `status` is then never returned; the pipeline logs the error text instead.
 
 ## 7. Git
 

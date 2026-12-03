@@ -185,7 +185,7 @@ Reload rule: `replaceWhere trip_month = '<month>'`.
 The Eventhouse table `station_status` exposed through OneLake availability (ADR-019). Same columns as §4 below.
 
 ### Quarantine tables
-`quarantine_trips` and `quarantine_weather`: the columns of the row as it arrived (strings), plus `dq_rule` (string), `dq_reason` (string), `_run_id` (string), `_quarantined_ts` (timestamp). Append only.
+`quarantine_trips` and `quarantine_weather`: the columns of the row as it arrived (strings), plus `dq_rule` (string), `dq_reason` (string), `_run_id` (string), `_quarantined_ts` (timestamp). Append only. Written by `write_quarantine` in `nb_lib_common` (T032): structs, arrays and maps arrive as JSON text; `_run_id` is the run that quarantined the row, so an arriving `_run_id` (the bronze lineage column on trips) is kept as `_source_run_id`; a run with no bad rows writes nothing; `mergeSchema` is on, so a new source column does not fail the run. `dq_rule` is the first error rule in the notebook's list that the row fails.
 
 ---
 
