@@ -58,8 +58,6 @@ source_ids = "weather_archive,weather_forecast,gbfs_station_information,gbfs_sys
 
 # CELL ********************
 
-import json
-
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
