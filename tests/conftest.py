@@ -17,8 +17,9 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 HEADER = "# Fabric notebook source"
-CELL_MARK = re.compile(r"^# CELL \*+\s*$")
-BLOCK_MARK = re.compile(r"^# (METADATA|MARKDOWN|CELL) \*+\s*$")
+# A parameter cell is marked "# PARAMETERS CELL ****" (seen in T029, Dec 3, 2026).
+CELL_MARK = re.compile(r"^# (PARAMETERS )?CELL \*+\s*$")
+BLOCK_MARK = re.compile(r"^# (METADATA|MARKDOWN|CELL|PARAMETERS CELL) \*+\s*$")
 
 
 def notebook_file(name: str) -> Path:

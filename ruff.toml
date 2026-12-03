@@ -1,9 +1,10 @@
-# Lint settings for CI (task T075): `ruff check tests tools fabric`.
+# Lint settings for CI (task T075): `ruff check tests tools`, and `python tools/lint_notebooks.py` for the
+# notebook files under fabric/ (it neutralises magic lines and declares Fabric globals first).
 # Rules are listed in full, so a new ruff default cannot change the result without a pin change:
 # pyflakes (F), pycodestyle errors (E4, E7, E9), import order (I), bugbear (B).
 target-version = "py313"
 line-length = 140
-include = ["tests/**/*.py", "tools/**/*.py", "fabric/**/notebook-content.py"]
+include = ["tests/**/*.py", "tools/**/*.py"]
 
 [lint]
 select = ["E4", "E7", "E9", "F", "I", "B"]

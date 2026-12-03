@@ -1,6 +1,6 @@
 # CI for the Citi Bike lakehouse (task T075). Five jobs, all required on pull requests into dev and main.
 #   tests          pytest on tests/ with a local Spark that matches Fabric Runtime 2.0 (ADR-024)
-#   lint           ruff on tests/, tools/ and the notebook files (ruff.toml)
+#   lint           ruff on tests/ and tools/, and on the notebook files through tools/lint_notebooks.py
 #   json           every .json and .platform file under fabric/ parses
 #   no-hardcoding  no URL or coordinate from vl_citibike typed outside the library (docs/conventions.md §3)
 #   backlog        the backlog cards pass tools/backlog.py check
@@ -52,8 +52,10 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - run: pip install "$(grep '^ruff==' requirements-ci.txt)"
-      - name: ruff
-        run: ruff check --output-format github tests tools fabric
+      - name: ruff (tests, tools)
+        run: ruff check --output-format github tests tools
+      - name: ruff (notebook files under fabric/)
+        run: python tools/lint_notebooks.py
 
   json:
     runs-on: ubuntu-24.04
