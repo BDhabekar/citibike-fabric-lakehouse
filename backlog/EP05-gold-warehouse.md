@@ -12,21 +12,22 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 #### T054 · DDL for `dim`, `fact`, `rpt`, `dq`, `sec` and `gold`
 - **Story:** US021
 - **ADO:** #99
-- **Owner:** Claude writes, Bharat runs
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 4
 - **Depends on:** T018, T020
 - **DP-700:** 2.1, 1.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5, docs/conventions.md §5
 **Do**
 1. Claude checks the supported data types and `PRIMARY KEY NONCLUSTERED NOT ENFORCED` syntax on Microsoft's Fabric Warehouse pages, then writes `sql/gold/001_schemas_and_tables.sql`.
 2. Bharat runs it twice (second run: no error).
+   - Built (T054, Dec 3, 2026): Claude ran it twice in the `wh_gold` query editor; the editor copy had each CREATE TABLE on one line, the repo file is the same statements laid out for reading. Types: Spark double → `float`, long → `bigint`, boolean → `bit`, timestamp → `datetime2(6)`; one primary key per table on its grain, NONCLUSTERED NOT ENFORCED. Views, procedures and the RLS function and policy come with their own cards.
 3. Commit the workspace. Claude reads the warehouse folder Fabric wrote under `/fabric` and confirms each table is there as a database-project file.
 **Acceptance**
-- [ ] Every table in the contract exists with its types.
-- [ ] The warehouse item in Git lists the tables (database project).
-**Result:** —
+- [x] Every table in the contract exists with its types.
+- [x] The warehouse item in Git lists the tables (database project).
+**Result:** Schemas dim, fact, rpt, dq, sec, gold and the eight contract tables in wh_gold (dev) from sql/gold/001_schemas_and_tables.sql, run twice with no error; workspace commit 66adb99d wrote one database-project file per table and schema under fabric/wh_gold.Warehouse/.
 
 #### T055 · `gold.usp_load_dim_date`
 - **Story:** US021
