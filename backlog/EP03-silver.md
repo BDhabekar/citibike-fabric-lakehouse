@@ -37,13 +37,13 @@ As an operator, I want every silver load to record which checks ran and how many
 - **Sprint:** 4
 - **Depends on:** T032
 - **DP-700:** 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §4
 **Do**
-1. `tests/test_dq.py`: good rows pass; one error rule; two error rules (first one wins in `dq_rule`); warn rule counted not quarantined; threshold exceeded raises; nulls in the checked column count as failures.
+1. `tests/test_lib_dq.py` (T032 had already written the runner's tests there, so T033 adds its cases to the same file): good rows pass; one error rule; two error rules (first one wins in `dq_rule`); warn rule counted not quarantined; threshold exceeded raises; nulls in the checked column count as failures.
 **Acceptance**
-- [ ] All tests pass locally.
-**Result:** —
+- [x] All tests pass locally.
+**Result:** 6 new test cases in tests/test_lib_dq.py (50 there, 222 in all, pass on pyspark 4.1.1 / Python 3.13 / Java 21): clean frame end to end, one error rule alone, first error rule wins in both list orders, threshold edge through raise_if_failed; warn-counted, threshold-raises and null-fails were already covered by T032's tests. Two deliberate breaks of the runner were caught (3 and 5 failures). Card named tests/test_dq.py; the file is test_lib_dq.py.
 
 ## FT11 · Weather silver
 

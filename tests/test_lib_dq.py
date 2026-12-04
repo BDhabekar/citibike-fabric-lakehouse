@@ -286,3 +286,60 @@ def test_data_quality_error_is_a_runtime_error(nb_lib_common):
 def test_raise_if_failed_refuses_what_apply_rules_did_not_make(nb_lib_common, results):
     with pytest.raises(ValueError):
         nb_lib_common.raise_if_failed(results)
+
+
+# --------------------------------------------------------------------------- T033: card cases the tests above leave open
+# Card T033 lists six cases. Covered above already: warn rule counted, not quarantined
+# (test_warn_rule_counts_but_never_moves_a_row); threshold exceeded raises
+# (test_raise_if_failed_names_each_failed_error_rule); nulls count as failures (row 9 in
+# test_apply_rules_routes_bad_rows_with_the_first_error_rule). The tests below add a clean frame
+# end to end, one error rule on its own, the first-rule-wins case in both list orders, and the
+# threshold edge taken through raise_if_failed.
+
+
+def test_a_clean_frame_passes_end_to_end(nb_lib_common, weather_df):
+    clean = weather_df.filter("hour_utc < '2026-04-01 03:00:00'")  # hours 0-2 break no rule
+    good, bad, results = nb_lib_common.apply_rules(clean, WEATHER_RULES, table="weather")
+    assert sorted(good.collect()) == sorted(clean.collect())
+    assert bad.count() == 0
+    assert all(row["rows_checked"] == 3 and row["rows_failed"] == 0 and row["passed"] for row in results)
+    assert nb_lib_common.raise_if_failed(results) is None
+
+
+def test_one_error_rule_moves_only_its_own_failures(nb_lib_common, weather_df):
+    good, bad, results = nb_lib_common.apply_rules(weather_df, [WEATHER_RULES[0]], table="weather")
+    got = {(r["hour_utc"].astimezone(timezone.utc).hour, r["dq_rule"]) for r in bad.collect()}
+    assert got == {(3, "temperature_in_range"), (8, "temperature_in_range")}
+    # Rows 7 and 9 break the precipitation rule, which is not in the list, so they stay good.
+    assert sorted(r["hour_utc"].astimezone(timezone.utc).hour for r in good.collect()) == [0, 1, 2, 4, 5, 6, 7, 9]
+    assert good.count() + bad.count() == weather_df.count()
+    assert results[0]["rows_failed"] == 2 and results[0]["passed"] is True
+
+
+@pytest.mark.parametrize(
+    ("order", "winner"),
+    [
+        ((0, 1), "temperature_in_range"),
+        ((1, 0), "precipitation_not_negative"),
+    ],
+)
+def test_first_error_rule_in_list_order_names_a_row_that_fails_two(nb_lib_common, weather_df, order, winner):
+    rules = [WEATHER_RULES[i] for i in order]
+    _, bad, results = nb_lib_common.apply_rules(weather_df, rules)
+    row8 = bad.filter("temperature_c = -55.0").collect()
+    assert len(row8) == 1  # quarantined once, not once per rule
+    assert row8[0]["dq_rule"] == winner
+    # Both rules still count row 8 in their own results.
+    assert _by_rule(results)["temperature_in_range"]["rows_failed"] == 2
+    assert _by_rule(results)["precipitation_not_negative"]["rows_failed"] == 3
+
+
+@pytest.mark.parametrize(("threshold_pct", "raises"), [(20, False), (19.99, True)])
+def test_raise_if_failed_at_the_threshold_edge(nb_lib_common, weather_df, threshold_pct, raises):
+    rules = [{**WEATHER_RULES[0], "threshold_pct": threshold_pct}]  # 2 of 10 rows fail: 20%
+    _, _, results = nb_lib_common.apply_rules(weather_df, rules, table="weather")
+    if raises:
+        with pytest.raises(nb_lib_common.DataQualityError, match="2 of 10 rows"):
+            nb_lib_common.raise_if_failed(results)
+    else:
+        assert nb_lib_common.raise_if_failed(results) is None
