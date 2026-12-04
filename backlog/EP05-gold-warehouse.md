@@ -168,21 +168,21 @@ As an analyst, I want gold to reconcile with silver and to answer quickly, so th
 #### T062 · `dq.usp_run_checks @run_id, @scope`
 - **Story:** US022
 - **ADO:** #109
-- **Owner:** Claude writes, Bharat runs
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 4
 - **Depends on:** T058
 - **DP-700:** 3.1, 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (dq, ctl.dq_result)
 **Do**
 1. Claude writes `sql/gold/005_dq_usp_run_checks.sql` (planned as `003_dq_checks.sql`; renumbered in T061) with the `daily` scope as pass B needs it: silver vs gold row reconciliation for `dim.weather_hour` over the loaded window, and key uniqueness on `dim.weather_hour` and `dim.date`. The `monthly` scope and the station checks (trip reconciliation per month, key uniqueness on `fact.trip` and `dim.station`, orphan keys, unknown-member share, one current station version per id) are added in T065 (pass C); the station-hour checks in T060 (version 1.1).
 2. Each check writes a `ctl.dq_result` row; any failed error check ends with `THROW`.
-3. Bharat runs it; then breaks one thing on purpose (a duplicate hour in a scratch copy of `dim.weather_hour`, per Claude's script), runs again, sees the failure, cleans up.
+3. Bharat runs it; then breaks one thing on purpose (a duplicate hour in a scratch copy of `dim.weather_hour`, per Claude's script), runs again, sees the failure, cleans up. *(Built Dec 4, 2026: the procedure reads `dim.weather_hour` itself, so a scratch copy would not be seen; the duplicate went into `dim.weather_hour` and the cleanup reloaded that hour with `gold.usp_load_dim_weather_hour`.)*
 **Acceptance**
-- [ ] A clean run writes all-passed rows.
-- [ ] The planted duplicate makes the procedure fail with a readable message.
-**Result:** —
+- [x] A clean run writes all-passed rows.
+- [x] The planted duplicate makes the procedure fail with a readable message.
+**Result:** dq.usp_run_checks @run_id, @scope in wh_gold (dev) from sql/gold/005_dq_usp_run_checks.sql, scope daily: weather_hour_reconciles_with_silver, weather_hour_key_unique, date_key_unique (error, 0%), one ctl.dq_result row each, THROW 50122 listing failed checks; clean run all passed (5904, 5904, 730 checked, 0 failed); a planted duplicate hour failed with 'data-quality check failed for run t062-planted: dim.weather_hour.weather_hour_key_unique: 1 of 5905 rows'; reload of that hour cleaned it and the next run passed; unknown scope gives 50121
 
 #### T063 · Warehouse performance review
 - **Story:** US022
