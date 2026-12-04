@@ -152,6 +152,8 @@ Only for `nb_lib_common`, semantic model TMDL and report PBIR files, and only in
 4. Bharat runs `git -C D:\GitRepositories\citibike-fabric-lakehouse push`. Nothing can have reached `dev` between steps 2 and 4 because the workspace had nothing pending.
 5. Bharat opens Source control in the workspace and presses **Update all**.
 
+Second route, used while Claude builds and the pushes wait for the end of a run (T032 and T036 for notebooks, T081 for the semantic model, Dec 2026): the workspace commits the item first, Claude pulls and edits the committed files, then sends them from a scratch notebook with the item's Update Definition API (notebook: `fabricGitSource` format; semantic model: every TMDL part plus `definition.pbism`, token `notebookutils.credentials.getToken("pbi")`). The workspace then lists the item as changed; it is committed from Source control with a `T0xx: ...` message, and the repo is fast-forwarded and compared with the edit. Nothing waits for a push, and Update all is not needed. Fabric re-serialises a semantic model on commit: property order inside an object and the quoting of format strings can differ from the edited file.
+
 ## 10. Task chats and commits
 
 Each task chat commits its own repo changes at the end of the task, on `dev`, with the message `T0xx: <summary> AB#<ADO>`, and ends with the two lines Bharat runs on Windows:

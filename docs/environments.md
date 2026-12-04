@@ -77,6 +77,8 @@ Seen in T077 (Dec 4, 2026): deployment pipeline `dp-citibike` (description "Citi
 
 Seen in T078 (Dec 4, 2026): they did not. A deploy rebinds a warehouse activity's workspace and warehouse id but keeps dev's SQL endpoint, so test's first `pl_post_deploy` failed with "database was not found" and nothing reached dev (ADR-034). After each deploy, `nb_post_deploy` is run by hand in the stage to rebind them (`docs/runbooks/release.md`). Test then ran from empty: `pl_post_deploy` failed once on purpose with the seed file missing, the seed was written to `Files/seed` (770 B), `pl_post_deploy` and `pl_daily` went green. Test now holds `pl_post_deploy` and `nb_post_deploy`, `ctl` seeded (watermark at 2026-12-03 after the load), `dim.date` 730 rows, silver 5,928 hours from 2026-04-01 and `dim.weather_hour` 240 hours (`pl_daily`'s ten-day window; the whole history in gold comes with `pl_backfill`, T080). On a stage's first `pl_daily`, the gold step met "Invalid object name 'lh_silver.dbo.weather_hourly'" once, because the SQL analytics endpoint had not yet seen the new table; its retry 30 s later succeeded.
 
+Seen in T081 (Dec 4, 2026): `sm_citibike` exists in `ws-citibike-dev`, Direct Lake on SQL over `wh_gold` with the tables `date`, `weather_hour` (schema `dim`), `run_log` and `dq_result` (schema `ctl`), named in the model without their schema. It opens in web modelling in Viewing mode with an Editing switch and a TMDL view, and its settings showed it in the large semantic model storage format. It is Promoted, not discoverable. It is not yet in test or prod (T079).
+
 ## 5. What lives outside Fabric
 
 | What | Where |
