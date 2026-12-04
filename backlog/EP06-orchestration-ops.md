@@ -45,7 +45,7 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 - **Status:** todo
 - **Read first:** docs/architecture.md §5
 **Do**
-1. Claude adds the `monthly` scope and the station checks to `sql/gold/003_dq_checks.sql` (moved here from T062 by ADR-029): silver vs gold row reconciliation per trip month, key uniqueness on `fact.trip` and `dim.station`, orphan keys (no key outside `dim.station`), unknown-member share (warn, threshold from T043), one current station version per id. Bharat runs it.
+1. Claude adds the `monthly` scope and the station checks to `sql/gold/005_dq_usp_run_checks.sql` (moved here from T062 by ADR-029): silver vs gold row reconciliation per trip month, key uniqueness on `fact.trip` and `dim.station`, orphan keys (no key outside `dim.station`), unknown-member share (warn, threshold from T043), one current station version per id. Bharat runs it.
 2. Parameter `trip_month`, default empty meaning "previous month" (expression built by Bharat from Claude's building blocks).
 3. `ex_trips_month` → `nb_bronze_trips` → `nb_silver_trips` → `sp_fact_trip` → `sp_dq_monthly` → `sp_watermark_set` (`trips`) → `sp_run_end`, with the failure path built as in T067 (`sp_run_end_failed`, the alert, `fail_pipeline`).
 4. Run for `202604` twice.

@@ -117,7 +117,7 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 1. Claude teaches the "as of" lookup on an SCD2 dimension with a 2-station, 3-trip made-up example before any SQL.
 2. Delete the month; insert from `lh_silver.dbo.trips` with `LEFT JOIN dim.station` on `short_name` and `started_at_utc` inside the validity window (start and end separately), `COALESCE(key, -1)`, `start_region_id` from the start station's version, `trip_date_key` from the local date.
 3. Run for 202604 twice.
-4. Claude adds `rpt.v_trip_daily_weather` to `sql/gold/002_rpt_views.sql` (moved here from T061 by ADR-029); Bharat runs it and `SELECT TOP 10`.
+4. Claude adds `rpt.v_trip_daily_weather` in its own file under `sql/gold/` (one view per file, because `CREATE OR ALTER VIEW` must start its batch; T061) (moved here from T061 by ADR-029); Bharat runs it and `SELECT TOP 10`.
 **Acceptance**
 - [ ] Row count equals silver valid trips for 202604; `ride_id` unique.
 - [ ] Unknown-key share matches the conformance number from T043 (within rounding).
@@ -134,7 +134,7 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 - **DP-700:** 2.1
 - **Status:** todo
 - **Read first:** docs/data-contracts.md §5 (fact.station_hour)
-**Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built it carries everything that hangs on `fact.station_hour`: `sp_fact_station_hour` in stage 4 of `pl_daily`, `rpt.v_station_rush_empty` in `sql/gold/002_rpt_views.sql`, the station-hour checks in `dq.usp_run_checks`, `fact.station_hour` in the policy `sec.rls_region`, the table and the two rush-hour measures in `sm_citibike`, and the report page **Empty at rush hour**. That release is tagged `v1.1.0`.
+**Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built it carries everything that hangs on `fact.station_hour`: `sp_fact_station_hour` in stage 4 of `pl_daily`, `rpt.v_station_rush_empty` in its own file under `sql/gold/`, the station-hour checks in `dq.usp_run_checks`, `fact.station_hour` in the policy `sec.rls_region`, the table and the two rush-hour measures in `sm_citibike`, and the report page **Empty at rush hour**. That release is tagged `v1.1.0`.
 **Do**
 1. Delete the window; insert from `lh_silver.dbo.station_status_hourly` joined to `dim.station` by `station_id` as of `hour_utc`; `region_id`, `is_weekday` from `dim.date`.
 2. Load everything so far; reload the last day.
@@ -145,19 +145,19 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 #### T061 · Reporting views in `rpt`
 - **Story:** US021
 - **ADO:** #106
-- **Owner:** Claude writes, Bharat runs
+- **Owner:** Claude builds
 - **Estimate:** 15 min
 - **Sprint:** 4
 - **Depends on:** T058
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (rpt)
 **Do**
-1. Claude writes `sql/gold/002_rpt_views.sql` with `rpt.v_pipeline_health`. The other two views need facts that are loaded later: `rpt.v_trip_daily_weather` is added to the same file in T059 (pass C) and `rpt.v_station_rush_empty` in T060 (version 1.1).
+1. Claude writes `sql/gold/004_rpt_v_pipeline_health.sql` with `rpt.v_pipeline_health` (planned as `002_rpt_views.sql`; `002` and `003` went to T055 and T058, and a view must start its batch, so one view per file). The other two views need facts that are loaded later: `rpt.v_trip_daily_weather` comes in T059 (pass C) and `rpt.v_station_rush_empty` in T060 (version 1.1), each in its own file.
 2. Bharat runs it and runs `SELECT TOP 10` on the view.
 **Acceptance**
-- [ ] `rpt.v_pipeline_health` returns one row per run.
-**Result:** —
+- [x] `rpt.v_pipeline_health` returns one row per run.
+**Result:** rpt.v_pipeline_health in wh_gold (dev) from sql/gold/004_rpt_v_pipeline_health.sql: one row per run_id from ctl.run_log (status failed/open/succeeded, duration, steps, row sums, parent_run_id) with check counts from ctl.dq_result; TOP 10 shows the 3 logged runs, view rows 3 = distinct runs 3, 0 duplicates
 
 ## FT19 · Gold quality and performance
 
@@ -176,7 +176,7 @@ As an analyst, I want gold to reconcile with silver and to answer quickly, so th
 - **Status:** todo
 - **Read first:** docs/data-contracts.md §5 (dq, ctl.dq_result)
 **Do**
-1. Claude writes `sql/gold/003_dq_checks.sql` with the `daily` scope as pass B needs it: silver vs gold row reconciliation for `dim.weather_hour` over the loaded window, and key uniqueness on `dim.weather_hour` and `dim.date`. The `monthly` scope and the station checks (trip reconciliation per month, key uniqueness on `fact.trip` and `dim.station`, orphan keys, unknown-member share, one current station version per id) are added in T065 (pass C); the station-hour checks in T060 (version 1.1).
+1. Claude writes `sql/gold/005_dq_usp_run_checks.sql` (planned as `003_dq_checks.sql`; renumbered in T061) with the `daily` scope as pass B needs it: silver vs gold row reconciliation for `dim.weather_hour` over the loaded window, and key uniqueness on `dim.weather_hour` and `dim.date`. The `monthly` scope and the station checks (trip reconciliation per month, key uniqueness on `fact.trip` and `dim.station`, orphan keys, unknown-member share, one current station version per id) are added in T065 (pass C); the station-hour checks in T060 (version 1.1).
 2. Each check writes a `ctl.dq_result` row; any failed error check ends with `THROW`.
 3. Bharat runs it; then breaks one thing on purpose (a duplicate hour in a scratch copy of `dim.weather_hour`, per Claude's script), runs again, sees the failure, cleans up.
 **Acceptance**
