@@ -11,7 +11,7 @@
 
 # CELL ********************
 
-from pyspark.sql import DataFrame, functions as F
+from pyspark.sql import DataFrame, Window, functions as F
 
 
 def add_lineage_columns(df: DataFrame, source_file_col: str, run_id: str) -> DataFrame:
@@ -552,6 +552,67 @@ def explode_open_meteo_hourly(df_payload):
         F.from_utc_timestamp(hour_utc, LOCAL_TIME_ZONE).alias("hour_local"),
         *measured,
         *carried,
+    )
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Weather source priority (T036): ADR-018. Pure functions, no storage, so CI tests them on a local Spark.
+# Archive beats forecast; a newer file beats an older one of the same kind; a forecast never beats an archive row.
+
+# bronze_weather source_id -> (data_kind, source_priority); a lower priority wins.
+WEATHER_SOURCE_KIND = {
+    "weather_archive": ("archive", 1),
+    "weather_forecast": ("forecast", 2),
+}
+
+# The MERGE into weather_hourly (s = incoming row, t = silver row): replace only with a better source, or with a
+# newer file of the same source. A forecast (2) never passes against an archive row (1), and an equal or older
+# file never passes, so a re-run of the same rows changes nothing.
+WEATHER_UPSERT_CONDITION = (
+    "s.source_priority < t.source_priority "
+    "OR (s.source_priority = t.source_priority AND s.generated_at_utc > t.generated_at_utc)"
+)
+
+WEATHER_PRIORITY_COLUMNS = ("hour_utc", "data_kind", "source_priority", "generated_at_utc", "_source_file")
+
+
+def weather_all_null_archive():
+    """Column: true for an archive hour whose nine measured values are all null (an hour the archive has not
+    measured yet). Never null itself, so ~weather_all_null_archive() keeps forecast rows and rows with no kind."""
+    all_null = F.lit(True)
+    for _, column, _ in OPEN_METEO_HOURLY_COLUMNS:
+        all_null = all_null & F.col(column).isNull()
+    return F.coalesce(F.col("data_kind") == "archive", F.lit(False)) & all_null
+
+
+def best_weather_rows(candidates):
+    """The batch side of ADR-018: one row per hour_utc out of every file's rows for that hour.
+
+    Drops all-null archive hours first, so an unmeasured archive hour never wins over a forecast for the same hour.
+    Then keeps the lowest source_priority, then the newest generated_at_utc, then the larger _source_file, so the
+    pick is the same on every run. Columns come back unchanged.
+    """
+    missing = [c for c in WEATHER_PRIORITY_COLUMNS if c not in candidates.columns]
+    missing += [c for _, c, _ in OPEN_METEO_HOURLY_COLUMNS if c not in candidates.columns]
+    if missing:
+        raise ValueError(f"best_weather_rows needs {', '.join(missing)}")
+    if "_weather_rank" in candidates.columns:
+        raise ValueError("candidates already has _weather_rank; best_weather_rows adds it")
+    order = Window.partitionBy("hour_utc").orderBy(
+        F.col("source_priority").asc(), F.col("generated_at_utc").desc(), F.col("_source_file").desc()
+    )
+    return (
+        candidates.filter(~weather_all_null_archive())
+        .withColumn("_weather_rank", F.row_number().over(order))
+        .filter(F.col("_weather_rank") == 1)
+        .drop("_weather_rank")
     )
 
 # METADATA ********************
