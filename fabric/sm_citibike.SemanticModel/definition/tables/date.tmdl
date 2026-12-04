@@ -1,21 +1,25 @@
 table date
 	lineageTag: 0fcbc111-0b67-4158-899a-c5c62b043720
 	sourceLineageTag: [dim].[date]
+	dataCategory: Time
 
 	column date_key
 		dataType: int64
+		isHidden
 		formatString: 0
 		sourceProviderType: int
 		lineageTag: 6bb8ba3b-5c9d-461c-ac01-c0f86720fd96
 		sourceLineageTag: date_key
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: date_key
 
 		annotation SummarizationSetBy = Automatic
 
+	/// Calendar date (NY time). Key of the date table.
 	column date
 		dataType: dateTime
-		formatString: General Date
+		isKey
+		formatString: yyyy-mm-dd
 		sourceProviderType: date
 		lineageTag: 33663f2c-fc78-4f8d-ae5e-ee1b8fbeeea8
 		sourceLineageTag: date
@@ -30,7 +34,7 @@ table date
 		sourceProviderType: smallint
 		lineageTag: b467bdc1-32b7-44e0-9852-a431d474a7d7
 		sourceLineageTag: year
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: year
 
 		annotation SummarizationSetBy = Automatic
@@ -41,7 +45,7 @@ table date
 		sourceProviderType: smallint
 		lineageTag: 5b17bbf9-154b-4de9-b8ff-f60672cc439b
 		sourceLineageTag: quarter
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: quarter
 
 		annotation SummarizationSetBy = Automatic
@@ -52,7 +56,7 @@ table date
 		sourceProviderType: smallint
 		lineageTag: e3869368-db7f-4252-ae45-43459d0fed93
 		sourceLineageTag: month
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: month
 
 		annotation SummarizationSetBy = Automatic
@@ -64,6 +68,7 @@ table date
 		sourceLineageTag: month_name
 		summarizeBy: none
 		sourceColumn: month_name
+		sortByColumn: month
 
 		annotation SummarizationSetBy = Automatic
 
@@ -73,7 +78,7 @@ table date
 		sourceProviderType: smallint
 		lineageTag: c1b6a694-5ae9-4ef7-a9d1-6a92e0ccace4
 		sourceLineageTag: day_of_month
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: day_of_month
 
 		annotation SummarizationSetBy = Automatic
@@ -84,7 +89,7 @@ table date
 		sourceProviderType: smallint
 		lineageTag: 8c4b1d75-5843-4b60-b382-042f3e50aca1
 		sourceLineageTag: day_of_week
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: day_of_week
 
 		annotation SummarizationSetBy = Automatic
@@ -96,6 +101,7 @@ table date
 		sourceLineageTag: day_name
 		summarizeBy: none
 		sourceColumn: day_name
+		sortByColumn: day_of_week
 
 		annotation SummarizationSetBy = Automatic
 
@@ -105,7 +111,7 @@ table date
 		sourceProviderType: smallint
 		lineageTag: 93418274-70bc-40fa-a84a-f442c51fa405
 		sourceLineageTag: iso_week
-		summarizeBy: sum
+		summarizeBy: none
 		sourceColumn: iso_week
 
 		annotation SummarizationSetBy = Automatic
@@ -123,7 +129,7 @@ table date
 
 	column month_start
 		dataType: dateTime
-		formatString: General Date
+		formatString: yyyy-mm-dd
 		sourceProviderType: date
 		lineageTag: 0d144b75-8335-4134-850a-510027472bc7
 		sourceLineageTag: month_start

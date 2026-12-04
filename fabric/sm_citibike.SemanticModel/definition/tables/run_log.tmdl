@@ -2,6 +2,10 @@ table run_log
 	lineageTag: dd118436-cf6d-478e-a275-fb1a8190b177
 	sourceLineageTag: [ctl].[run_log]
 
+	/// Share of runs (run_id) in which every logged step succeeded; a failed or still-open step makes the run unsuccessful.
+	measure 'Run success rate' = DIVIDE(COUNTROWS(FILTER(VALUES(run_log[run_id]), CALCULATE(COUNTROWS(run_log), run_log[status] <> "succeeded") = 0)), DISTINCTCOUNT(run_log[run_id]))
+		formatString: 0.0%
+
 	column run_id
 		dataType: string
 		sourceProviderType: varchar(64)
@@ -14,6 +18,7 @@ table run_log
 
 	column parent_run_id
 		dataType: string
+		isHidden
 		sourceProviderType: varchar(64)
 		lineageTag: ecec286f-4d3e-4dcb-985d-de191cfc843a
 		sourceLineageTag: parent_run_id
@@ -97,7 +102,7 @@ table run_log
 
 	column started_at_utc
 		dataType: dateTime
-		formatString: General Date
+		formatString: yyyy-mm-dd hh:nn:ss
 		sourceProviderType: datetime2
 		lineageTag: 5a9b0d3f-4cd9-4317-b0a2-0c1b8dec3440
 		sourceLineageTag: started_at_utc
@@ -108,7 +113,7 @@ table run_log
 
 	column ended_at_utc
 		dataType: dateTime
-		formatString: General Date
+		formatString: yyyy-mm-dd hh:nn:ss
 		sourceProviderType: datetime2
 		lineageTag: 796cc6f9-8b08-409e-8eda-6d3fcb176470
 		sourceLineageTag: ended_at_utc
@@ -129,6 +134,7 @@ table run_log
 
 	column details_json
 		dataType: string
+		isHidden
 		sourceProviderType: varchar(8000)
 		lineageTag: 32eea7c0-c2b4-42b5-a024-83a17f3296a3
 		sourceLineageTag: details_json

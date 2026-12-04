@@ -1,0 +1,4 @@
+relationship 84e786ee-e77c-5ebc-a774-4fd3202ffc12
+	fromColumn: weather_hour.date_key_local
+	toColumn: date.date_key
+

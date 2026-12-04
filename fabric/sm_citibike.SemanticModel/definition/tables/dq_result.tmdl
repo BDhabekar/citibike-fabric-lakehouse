@@ -2,6 +2,10 @@ table dq_result
 	lineageTag: 1cc4c6d6-ccae-40bc-9509-d15e2498a159
 	sourceLineageTag: [ctl].[dq_result]
 
+	/// Data quality checks that failed (rows of ctl.dq_result with passed = false); 0 when none failed.
+	measure 'Failed checks' = COALESCE(CALCULATE(COUNTROWS(dq_result), dq_result[passed] = FALSE()), 0)
+		formatString: #,0
+
 	column run_id
 		dataType: string
 		sourceProviderType: varchar(64)
