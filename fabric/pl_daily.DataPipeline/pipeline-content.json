@@ -1,0 +1,900 @@
+{
+  "properties": {
+    "description": "Daily run (T064, ADR-029 pass B: weather branch). Stages: 1 ingest, 2 bronze, 3 silver, 4 gold, 5 checks. Failure path comes with T067.",
+    "activities": [
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_run_id",
+          "value": {
+            "value": "@if(empty(pipeline().parameters.run_id), pipeline().RunId, pipeline().parameters.run_id)",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_run_id",
+        "description": "run_id defaults to this run's RunId; every step of the run logs under it.",
+        "dependsOn": []
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_dim_from",
+          "value": {
+            "value": "@formatDateTime(addDays(startOfDay(pipeline().TriggerTime), -10), 'yyyy-MM-ddTHH:mm:ss')",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_dim_from",
+        "description": "Gold window start: 00:00 UTC ten days before the trigger day.",
+        "dependsOn": [
+          {
+            "activity": "set_v_run_id",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_dim_to",
+          "value": {
+            "value": "@formatDateTime(addDays(startOfDay(pipeline().TriggerTime), 2), 'yyyy-MM-ddTHH:mm:ss')",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_dim_to",
+        "description": "Gold window end (exclusive): 00:00 UTC the day after tomorrow, so tomorrow is inside the window.",
+        "dependsOn": [
+          {
+            "activity": "set_v_dim_from",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_daily",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_start",
+        "description": "Opens the ctl.run_log row for the whole daily run.",
+        "dependsOn": [
+          {
+            "activity": "set_v_dim_to",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "ExecutePipeline",
+        "typeProperties": {
+          "pipeline": {
+            "referenceName": "d1884c90-f0f2-aaae-47cc-2f67c8419d3a",
+            "type": "PipelineReference"
+          },
+          "parameters": {
+            "run_id": {
+              "value": "@variables('v_run_id')",
+              "type": "Expression"
+            },
+            "parent_run_id": ""
+          },
+          "waitOnCompletion": true
+        },
+        "policy": {
+          "secureInput": false
+        },
+        "name": "ex_weather_archive",
+        "description": "Stage 1 (ingest): lands the missing weather archive days in lh_bronze; the child logs its own step, cp_weather_archive. Pass C adds ex_gbfs_reference beside it.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_start",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_bronze_json",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_nb_bronze_json",
+        "description": "Stage 2: opens the ctl.run_log row for nb_bronze_json.",
+        "dependsOn": [
+          {
+            "activity": "ex_weather_archive",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "5f13f262-e32e-98c7-4581-f4c5948d0ea8",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "source_ids": {
+              "value": "weather_archive",
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.00:30:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_bronze_json",
+        "description": "Stage 2: new landed files into the bronze tables (availableNow stream, checkpoint per source).",
+        "dependsOn": [
+          {
+            "activity": "sp_start_nb_bronze_json",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_bronze_json",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@activity('nb_bronze_json').output.result.exitValue",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_bronze_json",
+        "description": "Stage 2: closes the ctl.run_log row for nb_bronze_json.",
+        "dependsOn": [
+          {
+            "activity": "nb_bronze_json",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_silver_weather",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_nb_silver_weather",
+        "description": "Stage 3: opens the ctl.run_log row for nb_silver_weather.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_nb_bronze_json",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "76d348ad-0f8b-902b-40a5-cd9a940419c0",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.00:30:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_silver_weather",
+        "description": "Stage 3: bronze weather to silver weather_hourly (checks, ADR-018 pick, MERGE). Pass C adds nb_silver_region and nb_silver_station.",
+        "dependsOn": [
+          {
+            "activity": "sp_start_nb_silver_weather",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_silver_weather",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@activity('nb_silver_weather').output.result.exitValue",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_silver_weather",
+        "description": "Stage 3: closes the ctl.run_log row for nb_silver_weather.",
+        "dependsOn": [
+          {
+            "activity": "nb_silver_weather",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dim_weather_hour",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_dim_weather_hour",
+        "description": "Stage 4: opens the ctl.run_log row for sp_dim_weather_hour.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_nb_silver_weather",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[gold].[usp_load_dim_weather_hour]",
+          "storedProcedureParameters": {
+            "from_utc": {
+              "value": {
+                "value": "@variables('v_dim_from')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "to_utc": {
+              "value": {
+                "value": "@variables('v_dim_to')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_dim_weather_hour",
+        "description": "Stage 4 (gold): reloads dim.weather_hour for the window by delete and insert (ADR-017). Pass C adds sp_dim_region and sp_dim_station.",
+        "dependsOn": [
+          {
+            "activity": "sp_start_dim_weather_hour",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dim_weather_hour",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"step\":\"sp_dim_weather_hour\",\"run_id\":\"', variables('v_run_id'), '\",\"from_utc\":\"', variables('v_dim_from'), '\",\"to_utc\":\"', variables('v_dim_to'), '\"}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_dim_weather_hour",
+        "description": "Stage 4: closes the ctl.run_log row for sp_dim_weather_hour.",
+        "dependsOn": [
+          {
+            "activity": "sp_dim_weather_hour",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dq_daily",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_dq_daily",
+        "description": "Stage 5: opens the ctl.run_log row for sp_dq_daily.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_dim_weather_hour",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[dq].[usp_run_checks]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "scope": {
+              "value": "daily",
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_dq_daily",
+        "description": "Stage 5 (checks): gold checks into ctl.dq_result; an error check that fails throws 50122 and fails the run.",
+        "dependsOn": [
+          {
+            "activity": "sp_start_dq_daily",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dq_daily",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"step\":\"sp_dq_daily\",\"run_id\":\"', variables('v_run_id'), '\",\"scope\":\"daily\"}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_dq_daily",
+        "description": "Stage 5: closes the ctl.run_log row for sp_dq_daily.",
+        "dependsOn": [
+          {
+            "activity": "sp_dq_daily",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_daily",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"pipeline\":\"', pipeline().PipelineName, '\",\"run_id\":\"', variables('v_run_id'), '\",\"stages\":5,\"gold_from_utc\":\"', variables('v_dim_from'), '\",\"gold_to_utc\":\"', variables('v_dim_to'), '\"}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end",
+        "description": "Closes the ctl.run_log row for the whole daily run.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_dq_daily",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "run_id": {
+        "type": "string",
+        "defaultValue": ""
+      }
+    },
+    "libraryVariables": {
+      "vl_citibike_env_name": {
+        "type": "String",
+        "variableName": "env_name",
+        "libraryName": "vl_citibike"
+      }
+    },
+    "variables": {
+      "v_run_id": {
+        "type": "String"
+      },
+      "v_dim_from": {
+        "type": "String"
+      },
+      "v_dim_to": {
+        "type": "String"
+      }
+    }
+  }
+}
