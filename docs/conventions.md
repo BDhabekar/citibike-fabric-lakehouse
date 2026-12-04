@@ -123,6 +123,8 @@ A notebook that finds an error-severity check above its threshold raises an exce
 
 How a pipeline logs a step (T064, `pl_daily`): `sp_start_<step>` calls `ctl.usp_run_start`, the step runs, `sp_end_<step>` calls `ctl.usp_run_end` with `details_json` = `@activity('<notebook activity>').output.result.exitValue` for a notebook, or a short JSON built with `concat` for a procedure. A child pipeline is called with the parent's `run_id`, so one daily run is one `run_id` across every row it writes and one row in `rpt.v_pipeline_health`; `parent_run_id` stays empty for it. Notebook activities: timeout 30 minutes, retry 1 after 60 seconds.
 
+How a pipeline fails (T067, `pl_daily`): each stage's work activity has an on-failure branch, `set_v_error_<stage>` (the variable `v_error` takes `<activity>: <error.message>`) then `sp_end_<step>_failed`, which closes that step's `ctl.run_log` row as `failed` with the error. One `sp_run_end_failed` closes the pipeline's own row; it depends on `sp_run_end` with Failed or Skipped and on every stage handler with Completed or Skipped, so it runs once, after the handler (Microsoft's generic error handling pattern: an untaken branch counts as Skipped). `fail_pipeline`, a Fail activity on Completed, ends the run so it reports Failed; without it the run would show Succeeded once the handlers succeed, and no `ItemJobFailed` event would reach the alert (`docs/runbooks/alert-rule.md`). A check procedure gets no retry: a failed check is not transient, and a retry only writes its `ctl.dq_result` rows again.
+
 ## 7. Git
 
 - Branches: `dev` (connected to `ws-citibike-dev`), `main` (what is in prod). `main` takes changes only through a pull request from `dev` with green checks.

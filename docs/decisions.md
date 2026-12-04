@@ -100,6 +100,8 @@ Each decision has the options that were turned down, because "why not X?" is the
 
 **Closed in T019 (Nov 3, 2026).** R2 is closed on route 2 of the order above. R9 stays open until T086 scans the repo for `ReflexEntities.json`.
 
+**Trigger proven in T067 (Fri Dec 4, 2026).** The rule `pl_daily_failed` in `act_citibike_alerts` (`ws-citibike-test`) watches the Fabric job event `Microsoft.Fabric.JobEvents.ItemJobFailed` for `pl_daily` in `ws-citibike-dev`, on every event. A forced failure (run `609da610`) raised the event at 09:56:05 UTC and the rule activated once at the same second. A pipeline failure path does not call the alert: `fail_pipeline` makes the run report Failed, which raises the event. Settings in `docs/runbooks/alert-rule.md`.
+
 ## ADR-017 · Gold loads by delete-and-insert per window inside a transaction
 **Decision.** Each procedure takes a window (month or date range), deletes that window from the target and inserts it from silver, inside `BEGIN TRAN ... COMMIT`.
 **Turned down.** Depending on `MERGE` in the Warehouse (check its status at build time rather than build on it); full reloads every day (cost grows with history).

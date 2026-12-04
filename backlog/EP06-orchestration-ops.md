@@ -76,21 +76,21 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 #### T067 · Failure path, alert and a forced failure
 - **Story:** US023
 - **ADO:** #117
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 4
 - **Depends on:** T014, T064
 - **DP-700:** 3.1, 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-016
 **Do**
 1. In `pl_daily`: an on-failure path from each stage to `sp_run_end_failed` (status `failed`, the failed activity's error message) and the alert (route from ADR-016), ending in a `fail_pipeline` Fail activity so the run still shows as failed.
 2. Force a failure: Claude gives one statement that plants a duplicate hour in `dim.weather_hour`, in a day older than the 10-day reload window so the load does not wipe it. Run `pl_daily`: `sp_dq_daily` fails. Afterwards delete the planted row and run green.
-3. Check the log row, the alert and the run status.
+3. Check the log row, the alert and the run status. *(Built Dec 4, 2026: the alert is not an activity in the failure path. `fail_pipeline` makes the run report Failed, Fabric raises `ItemJobFailed` for `pl_daily`, and the rule `pl_daily_failed` in `act_citibike_alerts` (`ws-citibike-test`) mails on it; `docs/runbooks/alert-rule.md`. The Set alert wizard fills the recipient with the creator's sign-in name, which has no mailbox: two live firings sent nothing until the user was picked from the list. `sp_dq_daily` no longer retries.)*
 **Note (T014, ADR-016).** The alert is an Activator email to the tenant admin user (route 2). Build the rule in `ws-citibike-prod` or `ws-citibike-test`, never in dev, and Claude writes `docs/runbooks/alert-rule.md` here, with the rule's settings and `<alert-recipient>`; T050 (pass C) adds its rule to the same runbook. `pl_monthly_trips` gets the same failure path when it is built in T065. A trigger from job events or the pipeline failure path has not been proven yet; prove it here before relying on it.
 **Acceptance**
-- [ ] The alert arrived; `ctl.run_log` has the failed step with its message; the run shows Failed.
-**Result:** —
+- [x] The alert arrived; `ctl.run_log` has the failed step with its message; the run shows Failed.
+**Result:** pl_daily failure path in dev (workspace commit 0233cb9): per-stage set_v_error_<stage> + sp_end_<stage>_failed, sp_run_end_failed (sp_run_end Failed|Skipped, handlers Completed|Skipped), fail_pipeline; sp_dq_daily no retry. Alert: rule pl_daily_failed in act_citibike_alerts (ws-citibike-test) on ItemJobFailed for pl_daily, email to the tenant admin picked from the list (the wizard's prefilled sign-in name has no mailbox; runs 609da610 and 790fa34a fired without mail). Forced failure (duplicate hour 2026-06-15 12:00): run 5dde9ca3 Failed, ctl.run_log pl_daily and sp_dq_daily failed with the 50122 text, rule fired 10:28:21 UTC, email in the inbox 10:28:32 UTC; cleanup reload, green runs 4fc505fe (304 s) and f4890569 (270 s)
 
 ## FT21 · Monitoring and troubleshooting
 
