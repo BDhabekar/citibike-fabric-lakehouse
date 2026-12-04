@@ -36,7 +36,7 @@ Facts below were read from the live endpoints and the publishers' pages on Fri O
 }
 ```
 
-Element *i* of every array belongs to `time[i]`. Flattening means zipping the arrays, then exploding them into one row per hour (`arrays_zip` + `explode` in PySpark).
+Element *i* of every array belongs to `time[i]`. Flattening means zipping the arrays, then exploding them into one row per hour (`arrays_zip` + `explode` in PySpark). It is done once, in `nb_lib_common.explode_open_meteo_hourly` (T034): `time` decides the hours (a longer array is cut, a shorter one padded with nulls), a variable missing from the payload becomes a null column, and `hour_utc` is `time` read as UTC minus `utc_offset_seconds`.
 
 ## 2. Open-Meteo forecast
 

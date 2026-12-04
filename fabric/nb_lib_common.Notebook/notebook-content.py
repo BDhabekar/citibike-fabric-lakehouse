@@ -464,3 +464,99 @@ def raise_if_failed(results):
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# CELL ********************
+
+# Open-Meteo hourly payloads (T034): docs/sources.md §1 (parallel arrays), docs/data-contracts.md §3 (weather_hourly).
+# "hourly" holds one array per variable, all indexed by "time": element i of each array belongs to time[i].
+
+LOCAL_TIME_ZONE = "America/New_York"  # ADR-009: UTC in storage, New York local time computed once in Spark
+
+# (Open-Meteo variable, weather_hourly column, column type), in contract order. The request's variable list
+# (vl_citibike weather_hourly_vars) must name the same variables; a test fails when they drift.
+OPEN_METEO_HOURLY_COLUMNS = (
+    ("temperature_2m", "temperature_c", "double"),
+    ("apparent_temperature", "apparent_temperature_c", "double"),
+    ("relative_humidity_2m", "relative_humidity_pct", "int"),
+    ("precipitation", "precipitation_mm", "double"),
+    ("rain", "rain_mm", "double"),
+    ("snowfall", "snowfall_cm", "double"),
+    ("cloud_cover", "cloud_cover_pct", "int"),
+    ("wind_speed_10m", "wind_speed_kmh", "double"),
+    ("weather_code", "weather_code", "int"),
+)
+
+# Explicit schema for from_json (docs/conventions.md §4). Every measured array is read as double, then cast:
+# a whole-number field typed int would turn the record null if the API ever wrote 65.0 instead of 65.
+OPEN_METEO_HOURLY_SCHEMA = (
+    "utc_offset_seconds int, hourly struct<time: array<string>, "
+    + ", ".join(f"{name}: array<double>" for name, _, _ in OPEN_METEO_HOURLY_COLUMNS)
+    + ">"
+)
+
+OPEN_METEO_OUTPUT_COLUMNS = ("hour_utc", "hour_local", *(column for _, column, _ in OPEN_METEO_HOURLY_COLUMNS))
+
+
+def explode_open_meteo_hourly(df_payload):
+    """Turn Open-Meteo payloads into one row per hour, with the weather_hourly column names.
+
+    df_payload: rows with a string column `payload` (a bronze_weather row, say). Its other columns are
+    carried onto every hour of that payload; `payload` itself is dropped. Returns hour_utc, hour_local,
+    the nine measured columns (docs/data-contracts.md §3), then the carried columns.
+
+    - The arrays are zipped (arrays_zip) and exploded, so row i takes element i of every array.
+    - A variable missing from the payload becomes a null column instead of losing the hours: arrays_zip
+      gives null when any input array is null, so a missing array is replaced by nulls as long as `time`.
+    - A null value stays null (the archive returns null for hours it has not measured yet).
+    - `time` decides the hours: a longer array is cut to its length, a shorter one is padded with nulls.
+    - hour_utc is `time` read as UTC, minus utc_offset_seconds (0 for this project's timezone=GMT requests,
+      taken as 0 when absent), so the session time zone plays no part. hour_local is New York time.
+    - A payload with no `hourly.time` gives no rows.
+    """
+    if "payload" not in df_payload.columns:
+        raise ValueError("df_payload has no payload column")
+    kind = df_payload.schema["payload"].dataType.typeName()
+    if kind != "string":
+        raise ValueError(f"payload must be a string column, got {kind}")
+    taken = sorted(set(OPEN_METEO_OUTPUT_COLUMNS) & set(df_payload.columns))
+    if taken:
+        raise ValueError(f"df_payload already has {', '.join(taken)}; explode_open_meteo_hourly adds them")
+
+    carried = [F.col(f"`{name}`") for name in df_payload.columns if name != "payload"]
+    parsed = F.from_json(F.col("payload"), OPEN_METEO_HOURLY_SCHEMA)
+    hourly = parsed["hourly"]
+    times = hourly["time"]
+    hours = F.greatest(F.size(times), F.lit(0))  # size(null) is -1 with ANSI off, as in Fabric's runtime
+    arrays = [times.alias("time")]
+    for name, _, _ in OPEN_METEO_HOURLY_COLUMNS:
+        filler = F.array_repeat(F.lit(None).cast("double"), hours)
+        # Cut to the length of time: arrays_zip pads to the LONGEST array, which would add hours with no time.
+        arrays.append(F.slice(F.coalesce(hourly[name], filler), 1, hours).alias(name))
+
+    exploded = df_payload.select(
+        *carried,
+        F.coalesce(parsed["utc_offset_seconds"], F.lit(0)).alias("_om_offset"),
+        F.explode(F.arrays_zip(*arrays)).alias("_om_hour"),
+    )
+    # "2026-04-01T00:00" + "Z" pins the zone, so to_timestamp does not use the session time zone.
+    wall = F.to_timestamp(F.concat(F.col("_om_hour.time"), F.lit("Z")), "yyyy-MM-dd'T'HH:mmX")
+    hour_utc = F.timestamp_seconds(F.unix_timestamp(wall) - F.col("_om_offset"))
+    measured = []
+    for name, column, kind in OPEN_METEO_HOURLY_COLUMNS:
+        value = F.col(f"_om_hour.{name}")
+        if kind == "int":
+            value = F.round(value)
+        measured.append(value.cast(kind).alias(column))
+    return exploded.select(
+        hour_utc.alias("hour_utc"),
+        F.from_utc_timestamp(hour_utc, LOCAL_TIME_ZONE).alias("hour_local"),
+        *measured,
+        *carried,
+    )
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }

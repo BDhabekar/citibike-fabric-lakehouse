@@ -54,20 +54,20 @@ As an analyst, I want one weather row per UTC hour, preferring measured archive 
 #### T034 · Flatten Open-Meteo's parallel arrays
 - **Story:** US014
 - **ADO:** #63
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 4
 - **Depends on:** T032
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §1, docs/data-contracts.md §3 (weather_hourly)
 **Do**
 1. In `nb_lib_common`: `explode_open_meteo_hourly(df_payload)` takes rows with a `payload` string, parses it with an explicit schema (`hourly` as a struct of arrays), `arrays_zip`s the arrays, `explode`s, and returns one row per hour with the contract's column names (UTC `hour_utc` from `time`, which is GMT).
 2. Claude adds `tests/test_weather_explode.py` with a 3-hour payload, including a `null` value and a missing variable.
 **Acceptance**
-- [ ] The function returns 3 rows for the test payload, columns named as in the contract.
-- [ ] The test passes.
-**Result:** —
+- [x] The function returns 3 rows for the test payload, columns named as in the contract.
+- [x] The test passes.
+**Result:** explode_open_meteo_hourly(df_payload) in nb_lib_common (explicit schema, arrays cut to the length of time then arrays_zip + explode, missing variable = null column, hour_utc = time as UTC minus utc_offset_seconds, hour_local New York, other input columns carried); 3 rows with the contract columns from the test payload; tests/test_weather_explode.py 14 tests, 236 in all, pass; three deliberate breaks caught. Not yet in the dev workspace: T035 sends nb_lib_common to Fabric with the notebook that uses it.
 
 #### T035 · `nb_silver_weather_hourly` with source-priority upsert
 - **Story:** US014
