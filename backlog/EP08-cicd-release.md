@@ -33,18 +33,18 @@ As a reviewer, I want tests and checks to run on every pull request, so that a b
 #### T076 · Require the checks on `main`
 - **Story:** US026
 - **ADO:** #134
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 10 min
 - **Sprint:** 4
 - **Depends on:** T012, T075
 - **DP-700:** 1.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §7
 **Do**
 1. Ruleset `protect-main` → Require status checks to pass → add the five job names.
 **Acceptance**
-- [ ] A pull request into `main` shows the five required checks.
-**Result:** —
+- [x] A pull request into `main` shows the five required checks.
+**Result:** protect-main requires tests, lint, json, no-hardcoding and backlog (up-to-date rule off); PR #2 dev -> main showed 5 required pending with merge locked, then all green and marked Required; closed without merging (first merge is T079)
 
 ## FT24 · Deployment
 
