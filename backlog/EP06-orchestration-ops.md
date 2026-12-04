@@ -12,16 +12,16 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 #### T064 · `pl_daily`
 - **Story:** US023
 - **ADO:** #114
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 4
 - **Depends on:** T024, T029, T035, T058, T062
 - **DP-700:** 1.4
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/architecture.md §5, docs/conventions.md §1, §6, docs/decisions.md ADR-015
 **Pass B (ADR-029).** `pl_daily` is built here with the weather branch only, and it keeps the five stages so a later branch drops into its stage without the pipeline being redrawn. T057 (pass C) adds `ex_gbfs_reference`, `nb_silver_region`, `nb_silver_station`, `sp_dim_region` and `sp_dim_station`. In version 1.1, T027 adds `nb_weather_forecast`, T052 adds `nb_silver_status_hourly` and T060 adds `sp_fact_station_hour`.
 **Do**
-1. Parameters `run_id` defaults to `@pipeline().RunId`. `sp_run_start`.
+1. Parameters `run_id` defaults to `@pipeline().RunId`. `sp_run_start`. *(Built Dec 4, 2026: a parameter default cannot be an expression, so `run_id` defaults to empty and `set_v_run_id` takes `@pipeline().RunId` when it is empty. The child pipeline gets the same `run_id`, so one daily run is one run_id in `ctl.run_log` and one row in `rpt.v_pipeline_health`. Invoke pipeline is the legacy activity, which needs no connection for a pipeline in the same workspace.)*
 2. Stage 1: `ex_weather_archive` (Invoke pipeline).
 3. Stage 2: `nb_bronze_json`.
 4. Stage 3: `nb_silver_weather`.
@@ -30,9 +30,9 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 7. Every notebook activity: timeout 30 minutes, retry 1 after 60 seconds. Every notebook's exit JSON is passed to `ctl.usp_run_end` as one step row.
 8. Run twice.
 **Acceptance**
-- [ ] Two green runs; `ctl.run_log` shows every step for both; `ctl.dq_result` all passed.
-- [ ] No step is typed with a date or URL.
-**Result:** —
+- [x] Two green runs; `ctl.run_log` shows every step for both; `ctl.dq_result` all passed.
+- [x] No step is typed with a date or URL.
+**Result:** pl_daily in ws-citibike-dev (workspace commit 4162592): set_v_run_id (empty run_id = RunId), sp_run_start, then stage 1 ex_weather_archive (Invoke pipeline legacy, same run_id), 2 nb_bronze_json (source_ids weather_archive), 3 nb_silver_weather, 4 sp_dim_weather_hour (00:00 UTC today-10 to today+2, half open), 5 sp_dq_daily, sp_run_end; every step opens and closes its ctl.run_log row, notebooks pass exitValue as details_json; notebook policy 30 min, retry 1 after 60 s. Run 1 (06b4cdb7) 272 s, run 2 (794d7cdf) 268 s, both green, 6 log rows each all succeeded, 3 dq checks each all passed, dim.weather_hour 5,928 = silver 5,928 (to 2026-12-03 23:00 UTC), watermark 2026-12-03; no date or URL typed (scan clean)
 
 #### T065 · `pl_monthly_trips`
 - **Story:** US023

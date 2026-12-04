@@ -121,6 +121,8 @@ The `dq` list comes from `apply_rules(df, rules, table)` in `nb_lib_common` (T03
 
 A notebook that finds an error-severity check above its threshold raises an exception after writing quarantine rows, so the pipeline's failure path runs. `raise_if_failed` raises `DataQualityError` (a `RuntimeError`) naming each failed rule, for example `weather.precipitation_not_negative: 3 of 10 rows (30.00%) over the 25% threshold`. `status` is then never returned; the pipeline logs the error text instead.
 
+How a pipeline logs a step (T064, `pl_daily`): `sp_start_<step>` calls `ctl.usp_run_start`, the step runs, `sp_end_<step>` calls `ctl.usp_run_end` with `details_json` = `@activity('<notebook activity>').output.result.exitValue` for a notebook, or a short JSON built with `concat` for a procedure. A child pipeline is called with the parent's `run_id`, so one daily run is one `run_id` across every row it writes and one row in `rpt.v_pipeline_health`; `parent_run_id` stays empty for it. Notebook activities: timeout 30 minutes, retry 1 after 60 seconds.
+
 ## 7. Git
 
 - Branches: `dev` (connected to `ws-citibike-dev`), `main` (what is in prod). `main` takes changes only through a pull request from `dev` with green checks.
