@@ -249,7 +249,7 @@ Decided and built in T021 (Nov 3, 2026), where the list above is silent: each pr
 ### Schema `dim`
 - **`dim.date`**: grain one row per calendar date, 2026-01-01 to 2027-12-31. `date_key int` (yyyymmdd), `date date`, `year smallint`, `quarter smallint`, `month smallint`, `month_name varchar(10)`, `day_of_month smallint`, `day_of_week smallint` (1 = Monday), `day_name varchar(10)`, `iso_week smallint`, `is_weekend bit`, `month_start date`.
 - **`dim.weather_code`**: grain one row per WMO code. `weather_code int`, `description varchar(100)`, `category varchar(30)` (`clear`, `cloudy`, `fog`, `drizzle`, `rain`, `snow`, `thunderstorm`). Loaded by Dataflow Gen2 `df_weather_codes`. *Version 1.1 (T056).*
-- **`dim.weather_hour`**: grain one row per UTC hour. All columns of silver `weather_hourly` except lineage, plus `date_key_local int`, `hour_of_day_local smallint`, `is_wet_hour bit` (`precipitation_mm >= 0.2`).
+- **`dim.weather_hour`**: grain one row per UTC hour. All columns of silver `weather_hourly` except lineage, plus `date_key_local int`, `hour_of_day_local smallint`, `is_wet_hour bit` (`precipitation_mm >= 0.2`). Built in T058 (Dec 4, 2026): `gold.usp_load_dim_weather_hour` loads the half-open window `@from_utc <= hour_utc < @to_utc` from `lh_silver.dbo.weather_hourly`; the two local columns come from silver's `hour_local`; an hour with no precipitation value is not wet.
 - **`dim.region`**: `region_id varchar(20)`, `region_name varchar(100)`. Includes the unknown member `('-1', 'Unknown')`.
 - **`dim.station`**: grain one row per station version. All columns of silver `station_scd2` except `attr_hash` and lineage. Includes the unknown member `station_version_key = -1`.
 

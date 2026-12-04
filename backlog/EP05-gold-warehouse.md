@@ -89,19 +89,19 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 #### T058 · `gold.usp_load_dim_weather_hour @from_utc, @to_utc`
 - **Story:** US021
 - **ADO:** #103
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 4
 - **Depends on:** T035, T054
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (dim.weather_hour), docs/decisions.md ADR-017
 **Do**
 1. Delete the window, insert from `lh_silver.dbo.weather_hourly` with `date_key_local`, `hour_of_day_local` (from `hour_local`) and `is_wet_hour`.
 2. Load 2026-04-01 to today + 2 days; reload the last 10 days.
 **Acceptance**
-- [ ] One row per hour that silver holds in the window; the reload leaves the same count.
-**Result:** —
+- [x] One row per hour that silver holds in the window; the reload leaves the same count.
+**Result:** gold.usp_load_dim_weather_hour in wh_gold (dev), half-open window from lh_silver.dbo.weather_hourly, delete and insert in one transaction; load 2026-04-01 to 2026-12-07 wrote 5,904 rows = silver (0 rows differ either way, local keys and wet flag 0 mismatches, 717 wet hours, 0 date orphans, EDT and EST spot hours right); reload of the last 10 days wrote 216 and left 5,904; reversed window gives 50111
 
 #### T059 · `gold.usp_load_fact_trip @trip_month`
 - **Story:** US021
