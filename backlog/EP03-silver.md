@@ -100,13 +100,13 @@ As an analyst, I want one weather row per UTC hour, preferring measured archive 
 - **Sprint:** 4
 - **Depends on:** T035
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-018
 **Do**
 1. Move the batch dedup logic into a pure function in `nb_lib_common` (Bharat commits; Claude edits per conventions §9 if needed) and test: archive beats forecast; newer forecast beats older; forecast never beats archive; all-null archive row dropped.
 **Acceptance**
-- [ ] Four tests pass.
-**Result:** —
+- [x] Four tests pass.
+**Result:** ADR-018 lives in nb_lib_common (best_weather_rows, weather_all_null_archive, WEATHER_UPSERT_CONDITION), nb_silver_weather_hourly calls it; 17 tests in tests/test_weather_priority.py (the card's 4 plus tie-break, all-null forecast kept, and the MERGE condition on 6 cases), 253 in all; in dev the library pick over all 7,008 bronze hours equals weather_hourly (5,904 rows, 0 differ) and the notebook reran green with 0 written
 
 ## FT12 · Station silver
 

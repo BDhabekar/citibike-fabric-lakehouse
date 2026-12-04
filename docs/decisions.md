@@ -107,6 +107,7 @@ Each decision has the options that were turned down, because "why not X?" is the
 ## ADR-018 · Weather: one point, archive beats forecast
 **Decision.** Central Park (40.7829, -73.9654). Archive rows always win over forecast rows for the same hour; a newer forecast replaces an older forecast; a forecast never replaces an archive row.
 **Consequence.** Recent days use forecast-model values until the archive catches up (about 5 days behind), then are corrected automatically by the next run.
+**Where it lives (T036).** `nb_lib_common`: `WEATHER_SOURCE_KIND` (archive 1, forecast 2), `best_weather_rows` (the pick inside one batch; all-null archive hours dropped first, so an unmeasured archive hour never beats a forecast) and `WEATHER_UPSERT_CONDITION` (the MERGE against silver). Tested in `tests/test_weather_priority.py`.
 
 ## ADR-019 · One stream, two uses: OneLake availability for station status
 **Decision.** Turn on OneLake availability for the KQL table `station_status`, then shortcut it into `lh_silver` as `kql_station_status`. The hourly silver table is built from that.
