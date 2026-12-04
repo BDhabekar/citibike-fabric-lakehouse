@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "nb_post_deploy",
+    "description": "Post-deployment file set-up: lh_bronze folders and the seed-file check (T078)."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "31e664cf-fb98-86e0-4137-717f7047ad73"
+  }
+}

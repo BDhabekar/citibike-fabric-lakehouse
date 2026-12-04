@@ -11,34 +11,34 @@ As an operations lead, I want every station's status landed every minute, so tha
 
 #### T045 · Eventhouse, KQL database, tables, policies and the update policy
 - **Story:** US018
-- **Owner:** Claude writes, Bharat runs
-- **Model:** Sonnet
+- **ADO:** #83
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 3
 - **Depends on:** T019
 - **DP-700:** 2.3, 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §4, docs/risks.md R1 (the event shape from T013)
 **Do**
 1. Bharat: `ws-citibike-dev` → New item → Eventhouse → `eh_citibike`; rename its database to `kqldb_citibike`. Leave minimum consumption off.
-2. Claude writes `kql/001_tables_and_policies.kql`: both tables; retention (raw 3 days, typed 30 days) and caching (raw 1 day, typed 7 days); `fn_parse_station_status()` (with `mv-expand` if T013 found one event per poll); the update policy on `station_status`.
+2. Claude writes `kql/001_tables_and_policies.kql`: both tables; retention (raw 3 days, typed 30 days) and caching (raw 1 day, typed 7 days); `fn_parse_station_status()` (no `mv-expand`: T013 found one event per station); the update policy on `station_status`.
 3. Bharat runs the script in a KQL queryset as one batch; then `.show table station_status policy update` to confirm.
 4. Claude tests the function by ingesting one sample payload inline (`.ingest inline`) and reading `station_status`.
 5. Commit the workspace.
 **Acceptance**
-- [ ] Both tables and the update policy exist; the inline sample produces typed rows.
-- [ ] `kql/001_tables_and_policies.kql` committed.
-**Result:** —
+- [x] Both tables and the update policy exist; the inline sample produces typed rows.
+- [x] `kql/001_tables_and_policies.kql` committed.
+**Result:** eh_citibike (Capacity Planner Off; the minimum consumption switch is now this) and kqldb_citibike exist in dev, committed from Fabric in bad692f (the database is stored under fabric/eh_citibike.Eventhouse/.children/); kql/001_tables_and_policies.kql made both tables, the JSON mapping station_status_raw_json for T046, retention 3d/30d, caching 1d/7d, fn_parse_station_status() and the update policy, all 9 commands Completed on a rerun; the update policy is non-transactional because Kusto refuses ingestion_time() in a transactional policy on a streaming table; two inline sample events (flags 0/1 and true/false) gave typed rows, then both tables were cleared; ADR-030 proposed for the query URI in the public Git definition.
 
 #### T046 · `es_station_status`: the live poller, built from the runbook
 - **Story:** US018
-- **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
+- **ADO:** #84
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 3
 - **Depends on:** T013, T045
 - **DP-700:** 2.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-007, docs/risks.md R1
 **Do**
 1. Claude first writes `docs/runbooks/eventstream.md`: every setting of the source (from T013), the destination (Eventhouse `kqldb_citibike`, table `station_status_raw`, direct ingestion, JSON), and how to stop and start it.
@@ -46,29 +46,31 @@ As an operations lead, I want every station's status landed every minute, so tha
 3. After 5 minutes: `station_status_raw | count` and `station_status | summarize dcount(station_id), max(ingest_time)`.
 4. Source control will show the Eventstream as not supported or failing to commit; leave it uncommitted (ADR-007) and note what the pane says.
 **Acceptance**
-- [ ] `station_status` grows every minute with about two thousand stations per poll.
-- [ ] The runbook is enough to rebuild the item with no other help (Bharat says so).
-**Result:** —
+- [x] `station_status` grows every minute with about two thousand stations per poll.
+- [x] The runbook is enough to rebuild the item with no other help (Bharat says so).
+**Result:** es_station_status built by Claude from docs/runbooks/eventstream.md and running in dev: HTTP source (conn_gbfs_station_status, 60 s, /data/stations) to Eventhouse direct ingestion, data connection dc_es_station_status into station_status_raw with the existing mapping station_status_raw_json (the wizard's default would have split events into 13 new columns). 7 polls = 17,633 rows, 2,519 stations each, ingest_time always set, 0 ingestion failures. Source control offers the eventstream as a new item (no 'not supported' message); left uncommitted per ADR-007. Runbook acceptance decided by Claude on Bharat's 'decide yourself', on the strength of the dev build.
 
 #### T047 · Latest-state view and the KQL queryset with windowing
 - **Story:** US018
-- **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
+- **ADO:** #85
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 3
 - **Depends on:** T046
 - **DP-700:** 2.3, 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §4
 **Do**
 1. Claude teaches `summarize ... by bin()`, `arg_max`, tumbling and sliding windows, and materialized views on the live table first.
 2. Bharat writes `mv_station_status_latest` (`.create materialized-view ... arg_max(poll_time, *) by station_id`) and checks it.
 3. Queryset `kqs_citibike` with six saved queries Bharat writes: stations empty now; bikes available city-wide per 5 minutes (tumbling); per-station 15-minute sliding minimum; stations whose `last_reported` is older than 30 minutes (stale); top 10 stations by emptiness today; polls per minute (ingestion health).
 4. Commit the workspace.
+5. One day after T046 started the stream: open the Capacity Metrics app (Compute page) and read what the Eventstream and the Eventhouse used over 24 hours, in CU-seconds and as a share of the 345,600 CU-seconds an F4 has in a day. Claude writes both numbers into `docs/cost-and-capacity.md` §5 and under ADR-023. This is the measurement ADR-023 and ADR-029 left open.
 **Acceptance**
-- [ ] The materialized view returns one row per station.
-- [ ] Six saved queries run and are committed.
-**Result:** —
+- [x] The materialized view returns one row per station.
+- [x] Six saved queries run and are committed.
+- [x] The 24-hour capacity reading of the stream is in `docs/cost-and-capacity.md` §5 (if the stream is less than a day old, the card stays open until it can be read).
+**Result:** mv_station_status_latest (one row per station, 2,519) and kqs_citibike with six saved queries in dev, committed from Fabric (fd58b16, b8144de); 24-hour reading on the F4 from the Capacity Metrics TimePoint Detail page: Eventstream 79,608 CU-s (23.0%), Eventhouse UpTime 200,460 CU-s (58.0%), together 81.0% of 345,600, no throttling; two stream paths (dev and prod) would not fit, recorded in docs/cost-and-capacity.md section 5 and ADR-023.
 
 ## FT16 · Hot path for operations
 
@@ -78,14 +80,15 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 
 #### T048 · Station names in KQL through a shortcut with query acceleration
 - **Story:** US019
+- **ADO:** #88
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 4
+- **Sprint:** 5
 - **Depends on:** T039, T047
 - **DP-700:** 2.3, 2.2
 - **Status:** todo
 - **Read first:** docs/decisions.md ADR-019, docs/data-contracts.md §4
+**Before starting (Dec 3, 2026).** The dev Eventstream `es_station_status` was stopped after T047's capacity reading. Start it first (`docs/runbooks/eventstream.md`, Stop and start) and leave it on through T049; T050 stops it.
 **Do**
 1. Claude explains native tables, OneLake shortcuts and query acceleration in Real-Time Intelligence, and when each fits.
 2. In `kqldb_citibike`: New → OneLake shortcut → `lh_silver` → table `station_scd2`, name `station_scd2_sc`, query acceleration **on**.
@@ -98,10 +101,10 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 
 #### T049 · `rtd_citibike_live` Real-Time Dashboard
 - **Story:** US019
+- **ADO:** #89
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 4
+- **Sprint:** 5
 - **Depends on:** T048
 - **DP-700:** 2.3
 - **Status:** todo
@@ -116,11 +119,11 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 
 #### T050 · Activator: rush-hour empty-station alert
 - **Story:** US019
+- **ADO:** #90
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 4
-- **Depends on:** T014, T048
+- **Sprint:** 5
+- **Depends on:** T014, T048, T067
 - **DP-700:** 3.1
 - **Status:** todo
 - **Read first:** docs/decisions.md ADR-016 (route from T014)
@@ -128,7 +131,8 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 1. Activator `act_citibike_alerts`, source: the `fn_rush_hour_empty_15m()` query on a 5-minute schedule.
 2. Rule `rush_hour_empty`: fire when the query returns rows; action through the route ADR-016 records; message lists station names.
 3. Test outside rush hour by a temporary copy of the function with the hour filter removed; restore it after the alert arrives.
-4. Stop the dev Eventstream after this task (`docs/runbooks/eventstream.md`, Stop section); it runs only in prod from T079.
+4. Stop the dev Eventstream after this task (`docs/runbooks/eventstream.md`, Stop section); the prod one has been running since T079.
+**Note (T014, ADR-016).** Build `act_citibike_alerts` in a workspace with no Git link (`ws-citibike-prod`, or `ws-citibike-test` while testing), never in `ws-citibike-dev`: a rule's recipient is stored in the item definition and Git would carry it into the public repo. Pick the tenant admin user in the To box, never type an address. Add this rule's settings to `docs/runbooks/alert-rule.md` (written in T067). Settle in this task whether the source query can be read from another workspace.
 **Acceptance**
 - [ ] A real alert, with station names, reached Bharat; screenshot filed.
 - [ ] The temporary function is removed; the dev Eventstream is stopped.
@@ -142,14 +146,15 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 
 #### T051 · OneLake availability for `station_status` and the shortcut in `lh_silver`
 - **Story:** US020
+- **ADO:** #93
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 30 min
-- **Sprint:** 4
+- **Sprint:** 6
 - **Depends on:** T046
 - **DP-700:** 2.2, 2.3
 - **Status:** todo
 - **Read first:** docs/decisions.md ADR-019
+**Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built, the same two steps are repeated by hand in prod (they were a line of T079).
 **Do**
 1. `kqldb_citibike` → table `station_status` → OneLake availability **on**. Note the latency Microsoft states.
 2. `lh_silver` → Tables → New shortcut → Microsoft OneLake → `kqldb_citibike` → `station_status`, name `kql_station_status`.
@@ -160,14 +165,15 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 
 #### T052 · `nb_silver_station_status_hourly`
 - **Story:** US020
+- **ADO:** #94
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 75 min
-- **Sprint:** 4
+- **Sprint:** 6
 - **Depends on:** T032, T051
 - **DP-700:** 2.1, 2.2
 - **Status:** todo
 - **Read first:** docs/data-contracts.md §3 (station_status_hourly), docs/decisions.md ADR-009
+**Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built, `nb_silver_status_hourly` joins stage 3 of `pl_daily`.
 **Do**
 1. Watermark = max `hour_utc` in the target (or the first data hour); window = watermark − 2 hours up to the last complete hour.
 2. Minute buckets from `poll_time`; aggregate per station-hour as the contract defines (distinct minutes); `hour_local` from UTC.
@@ -181,14 +187,15 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 
 #### T053 · Tests for the hourly aggregation
 - **Story:** US020
+- **ADO:** #95
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 30 min
-- **Sprint:** 4
+- **Sprint:** 6
 - **Depends on:** T052
 - **DP-700:** 2.2
 - **Status:** todo
 - **Read first:** docs/data-contracts.md §3 (station_status_hourly)
+**Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
 1. Move the aggregation into `nb_lib_common.aggregate_station_hour(df)` if not already (protocol §9).
 2. `tests/test_station_hour.py`: two polls in one minute count once; empty only while renting; full only while returning; late event inside the overlap updates the hour; on a made-up Sun Nov 1, 2026 the local day has 25 distinct UTC hours.

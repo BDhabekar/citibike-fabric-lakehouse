@@ -1,0 +1,62 @@
+# Runbook · `act_citibike_alerts`, the failure email
+
+*Written in T067 (Fri Dec 4, 2026) and followed for the first build the same afternoon. Microsoft pages read that day: "Explore Fabric job events in Fabric Real-Time hub" (last updated Apr 3, 2026) and "Set alerts on Job events in Real-Time hub" (last updated Jun 2, 2026). Where the screen differed from those pages, the step says so. T050 (pass C) adds the rush-hour rule to the same Activator and to this page.*
+
+## Why this is a runbook and not a Git item
+
+An Activator rule stores its email recipient as plain text in the item definition (`ReflexEntities.json`), and the recipient here is the tenant admin user, whose sign-in name would put a personal handle into the public repo. ADR-016 (option C) settles it: the rule is built by hand in a workspace with no Git link (`ws-citibike-test` now, `ws-citibike-prod` at release) and never in `ws-citibike-dev`. This page holds the settings, with `<alert-recipient>` in place of the user. Everything the rule watches (`pl_daily` and its failure path) is in Git.
+
+## How the alert is wired
+
+`pl_daily` does not call the alert. Its failure path ends in the Fail activity `fail_pipeline`, so a failed run always reports **Failed**. Fabric then raises the job event `Microsoft.Fabric.ItemJobFailed` for the pipeline item (Microsoft lists it as raised when a job fails, gets stuck or is cancelled), and the rule mails on every such event. A run that only logged its failure and then succeeded would raise no event, which is why the Fail activity is not optional.
+
+The job event carries no error text (Microsoft's schema has no such field). The email says which run failed; `ctl.run_log` and `rpt.v_pipeline_health` say why.
+
+## Before you start
+
+- Signed in to Fabric as the tenant admin (`<tenant-admin-upn>`), Admin or Contributor on the source and target workspaces.
+- The tenant admin user's Entra contact email is still the plus form of `<alert-email>` (`docs/environments.md` §1, ADR-016 route 2). Activator can only mail users of the tenant.
+- The source workspace and the Activator are on the same capacity: Microsoft does not support job events across regions.
+- Cost: trial capacity, ₹0. The rule fires only on a failure, well under Microsoft's cap of 30 emails per rule per recipient per hour.
+
+## Values
+
+| Setting | Value |
+|---|---|
+| Where | Real-Time hub → Fabric events → Job events → **Set alert** |
+| Rule name | `pl_daily_failed` |
+| Source: Event type(s) | `Microsoft.Fabric.JobEvents.ItemJobFailed` only (the list starts with all four ticked; untick Created, StatusChanged and Succeeded) |
+| Source: Event scope | By item |
+| Source: Item | `pl_daily` in `ws-citibike-dev` (in prod: `pl_daily` in `ws-citibike-prod`) |
+| Source: Filters | none |
+| Condition: Check | On each event (the form starts at "On each event when") |
+| Action | Email (the form starts at Teams "Message to individuals") |
+| To | `<alert-recipient>`: the tenant admin user, **picked from the list**. Remove the chip the form fills in, type the user's name and pick the entry whose address is the plus form of `<alert-email>`; hover the chip to check. The prefilled chip is the same user by sign-in name (`<tenant-admin-upn>`), and mail sent there goes nowhere: the tenant has no mailbox for it (T067, below) |
+| Subject | `Citi Bike: pl_daily failed` |
+| Headline | `The daily Citi Bike run failed. See ctl.run_log for the failed step and its error.` |
+| Notes | empty |
+| Context | `itemName`, `jobInstanceId`, `jobEndTime` (type a name in the box to filter, tick it; the box reads "Select columns" until the list closes) |
+| Save location: Workspace | `ws-citibike-test` (at release: `ws-citibike-prod`) |
+| Save location: Item | Create a new item, name `act_citibike_alerts` (later rules: pick the existing item) |
+
+## Steps
+
+1. Real-Time hub (left rail, **Real-Time**) → **Fabric events** → select **Job events** → **Set alert**. The first time, the browser pane also asked to allow `pbirtp.powerbi.com`, which hosts the form.
+2. Rule name, then **Source** → **Select source events**: set the event type and item from the table → **Next** → review (Event types, Event source Artifact, Workspace, Item) → **Finish**.
+3. Condition, Action and Save location from the table → **Create**. Creating took about a minute. The confirmation lists the save location, the source, the event type, "On each event" and "Send me an email".
+4. Open the Activator (Job events page → "See what's using this category" → `act_citibike_alerts`), select the rule, **Edit details**, and check the recipient by hovering the chip. Fix it if it shows the sign-in name, then **Save and update**.
+5. Prove it: make `pl_daily` fail on purpose (T067 planted a duplicate hour in `dim.weather_hour`, so `dq.usp_run_checks` throws 50122), run it, and check that the email arrives and that the run shows Failed. Remove the planted row and run green afterwards.
+
+## What T067 found
+
+- The wizard ignored the Subject typed into it the first time; the rule kept "Activator alert pl_daily_failed" until the subject was set again under **Edit details**. Check it there.
+- The wizard fills **To** with the creator by sign-in name. Two live firings with that recipient (runs `609da610` and `790fa34a`) activated the rule and sent nothing. **Send me a test action** did arrive, because a test always goes to the creator's contact email. Picking the user from the list, as T014 did, makes the chip resolve to the contact email, and the live firing after that change arrived (see `fabric-project-explained.md`, T067).
+- The browser pane needed `pbirtp.powerbi.com` (the Set alert form) and `pbirfx.powerbi.com` (the Activator editor) allowed.
+
+## At release (T078, T079)
+
+Build the rule again in `ws-citibike-prod` against prod's `pl_daily`, then delete the test rule or point it at the test workspace's `pl_daily` once T077 has deployed it there. A rule watches one item: a new pipeline that must alert (`pl_monthly_trips`, T065) needs its own rule, or a second source in the same Activator.
+
+## What I would do at scale
+
+Keep the rule in Git with a shared mailbox or a Teams channel as the recipient, so nothing personal sits in the definition, and alert on all pipelines of a workspace from one stream of job events (Eventstream → Eventhouse → one rule grouped by `itemName`).

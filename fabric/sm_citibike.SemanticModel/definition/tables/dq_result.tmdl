@@ -1,0 +1,150 @@
+table dq_result
+	lineageTag: 1cc4c6d6-ccae-40bc-9509-d15e2498a159
+	sourceLineageTag: [ctl].[dq_result]
+
+	/// Data quality checks that failed (rows of ctl.dq_result with passed = false); 0 when none failed.
+	measure 'Failed checks' = COALESCE(CALCULATE(COUNTROWS(dq_result), dq_result[passed] = FALSE()), 0)
+		formatString: #,0
+
+	/// Latest check time in context, converted from UTC to NY time, as text.
+	measure 'Checked at (NY time)' =
+			VAR _t = MAX(dq_result[checked_at_utc])
+			VAR _tY = YEAR(_t)
+			VAR _tMar1 = DATE(_tY, 3, 1)
+			VAR _tNov1 = DATE(_tY, 11, 1)
+			VAR _tDstStart = _tMar1 + MOD(7 - WEEKDAY(_tMar1, 2), 7) + 7 + 7 / 24
+			VAR _tDstEnd = _tNov1 + MOD(7 - WEEKDAY(_tNov1, 2), 7) + 6 / 24
+			VAR _tNy = _t - IF(_t >= _tDstStart && _t < _tDstEnd, 4, 5) / 24
+			RETURN
+			    IF(ISBLANK(_t), BLANK(), FORMAT(_tNy, "yyyy-mm-dd hh:nn"))
+		displayFolder: Pipeline health
+
+	column run_id
+		dataType: string
+		sourceProviderType: varchar(64)
+		lineageTag: 00ca0430-90c3-4de6-ac81-7c758d0e7be6
+		sourceLineageTag: run_id
+		summarizeBy: none
+		sourceColumn: run_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column layer
+		dataType: string
+		sourceProviderType: varchar(10)
+		lineageTag: b0bfd32d-c54e-46e4-8a7c-73b0154a7441
+		sourceLineageTag: layer
+		summarizeBy: none
+		sourceColumn: layer
+
+		annotation SummarizationSetBy = Automatic
+
+	column table_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: c888cad7-c5d9-438d-8a58-ab0cd0e632f9
+		sourceLineageTag: table_name
+		summarizeBy: none
+		sourceColumn: table_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column rule_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: f6f67ec1-d937-4f08-bbf5-a79eb46e01aa
+		sourceLineageTag: rule_name
+		summarizeBy: none
+		sourceColumn: rule_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column severity
+		dataType: string
+		sourceProviderType: varchar(10)
+		lineageTag: 9d7ed7a6-7638-42c5-b460-20100017c300
+		sourceLineageTag: severity
+		summarizeBy: none
+		sourceColumn: severity
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_checked
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 35e866ad-c5ae-4c2b-9f26-20b82e891117
+		sourceLineageTag: rows_checked
+		summarizeBy: sum
+		sourceColumn: rows_checked
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_failed
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 396ddc24-4ad8-47c6-a5c1-5d143e87b609
+		sourceLineageTag: rows_failed
+		summarizeBy: sum
+		sourceColumn: rows_failed
+
+		annotation SummarizationSetBy = Automatic
+
+	column fail_pct
+		dataType: decimal
+		formatString: \$#,0.###############;(\$#,0.###############);\$#,0.###############
+		sourceProviderType: decimal(9, 4)
+		lineageTag: 8deea7e4-d68d-4249-b2ff-dc9e6a93e6a4
+		sourceLineageTag: fail_pct
+		summarizeBy: sum
+		sourceColumn: fail_pct
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	column threshold_pct
+		dataType: decimal
+		formatString: \$#,0.###############;(\$#,0.###############);\$#,0.###############
+		sourceProviderType: decimal(9, 4)
+		lineageTag: 07015004-be38-47d3-b86f-6b4481cd66f0
+		sourceLineageTag: threshold_pct
+		summarizeBy: sum
+		sourceColumn: threshold_pct
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"currencyCulture":"en-US"}
+
+	column passed
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: 8ca20385-b687-48e2-b35c-d7d620abb74b
+		sourceLineageTag: passed
+		summarizeBy: none
+		sourceColumn: passed
+
+		annotation SummarizationSetBy = Automatic
+
+	column checked_at_utc
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: 974327eb-49b7-4a63-91cc-69264aea1502
+		sourceLineageTag: checked_at_utc
+		summarizeBy: none
+		sourceColumn: checked_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dq_result = entity
+		mode: directLake
+		source
+			entityName: dq_result
+			schemaName: ctl
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

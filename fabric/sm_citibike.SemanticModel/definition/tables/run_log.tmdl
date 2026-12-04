@@ -1,0 +1,259 @@
+table run_log
+	lineageTag: dd118436-cf6d-478e-a275-fb1a8190b177
+	sourceLineageTag: [ctl].[run_log]
+
+	/// Share of runs (run_id) in which every logged step succeeded; a failed or still-open step makes the run unsuccessful.
+	measure 'Run success rate' = DIVIDE(COUNTROWS(FILTER(VALUES(run_log[run_id]), CALCULATE(COUNTROWS(run_log), run_log[status] <> "succeeded") = 0)), DISTINCTCOUNT(run_log[run_id]))
+		formatString: 0.0%
+
+	/// Runs (run_id) that started in the NY-time dates in context with every logged step succeeded; status as in rpt.v_pipeline_health.
+	measure 'Runs succeeded' =
+			VAR _firstDay = MIN('date'[date])
+			VAR _lastDay = MAX('date'[date]) + 1
+			VAR _fromY = YEAR(_firstDay)
+			VAR _fromMar1 = DATE(_fromY, 3, 1)
+			VAR _fromNov1 = DATE(_fromY, 11, 1)
+			VAR _fromDstStart = _fromMar1 + MOD(7 - WEEKDAY(_fromMar1, 2), 7) + 7
+			VAR _fromDstEnd = _fromNov1 + MOD(7 - WEEKDAY(_fromNov1, 2), 7)
+			VAR _fromUtc = _firstDay + IF(_firstDay > _fromDstStart && _firstDay <= _fromDstEnd, 4, 5) / 24
+			VAR _toY = YEAR(_lastDay)
+			VAR _toMar1 = DATE(_toY, 3, 1)
+			VAR _toNov1 = DATE(_toY, 11, 1)
+			VAR _toDstStart = _toMar1 + MOD(7 - WEEKDAY(_toMar1, 2), 7) + 7
+			VAR _toDstEnd = _toNov1 + MOD(7 - WEEKDAY(_toNov1, 2), 7)
+			VAR _toUtc = _lastDay + IF(_lastDay > _toDstStart && _lastDay <= _toDstEnd, 4, 5) / 24
+			VAR _runs =
+			    ADDCOLUMNS(
+			        VALUES(run_log[run_id]),
+			        "@start", CALCULATE(MIN(run_log[started_at_utc])),
+			        "@failed", CALCULATE(COUNTROWS(run_log), run_log[status] = "failed"),
+			        "@open", CALCULATE(COUNTROWS(run_log), run_log[status] = "started")
+			    )
+			RETURN
+			    COUNTROWS(FILTER(_runs, [@start] >= _fromUtc && [@start] < _toUtc && ISBLANK([@failed]) && ISBLANK([@open])))
+		formatString: #,0
+		displayFolder: Pipeline health
+
+	/// Runs that started in the NY-time dates in context with at least one failed step.
+	measure 'Runs failed' =
+			VAR _firstDay = MIN('date'[date])
+			VAR _lastDay = MAX('date'[date]) + 1
+			VAR _fromY = YEAR(_firstDay)
+			VAR _fromMar1 = DATE(_fromY, 3, 1)
+			VAR _fromNov1 = DATE(_fromY, 11, 1)
+			VAR _fromDstStart = _fromMar1 + MOD(7 - WEEKDAY(_fromMar1, 2), 7) + 7
+			VAR _fromDstEnd = _fromNov1 + MOD(7 - WEEKDAY(_fromNov1, 2), 7)
+			VAR _fromUtc = _firstDay + IF(_firstDay > _fromDstStart && _firstDay <= _fromDstEnd, 4, 5) / 24
+			VAR _toY = YEAR(_lastDay)
+			VAR _toMar1 = DATE(_toY, 3, 1)
+			VAR _toNov1 = DATE(_toY, 11, 1)
+			VAR _toDstStart = _toMar1 + MOD(7 - WEEKDAY(_toMar1, 2), 7) + 7
+			VAR _toDstEnd = _toNov1 + MOD(7 - WEEKDAY(_toNov1, 2), 7)
+			VAR _toUtc = _lastDay + IF(_lastDay > _toDstStart && _lastDay <= _toDstEnd, 4, 5) / 24
+			VAR _runs =
+			    ADDCOLUMNS(
+			        VALUES(run_log[run_id]),
+			        "@start", CALCULATE(MIN(run_log[started_at_utc])),
+			        "@failed", CALCULATE(COUNTROWS(run_log), run_log[status] = "failed"),
+			        "@open", CALCULATE(COUNTROWS(run_log), run_log[status] = "started")
+			    )
+			RETURN
+			    COUNTROWS(FILTER(_runs, [@start] >= _fromUtc && [@start] < _toUtc && NOT ISBLANK([@failed])))
+		formatString: #,0
+		displayFolder: Pipeline health
+
+	/// Runs that started in the NY-time dates in context with no failed step and a step still open (running, or ended without ctl.usp_run_end).
+	measure 'Runs open' =
+			VAR _firstDay = MIN('date'[date])
+			VAR _lastDay = MAX('date'[date]) + 1
+			VAR _fromY = YEAR(_firstDay)
+			VAR _fromMar1 = DATE(_fromY, 3, 1)
+			VAR _fromNov1 = DATE(_fromY, 11, 1)
+			VAR _fromDstStart = _fromMar1 + MOD(7 - WEEKDAY(_fromMar1, 2), 7) + 7
+			VAR _fromDstEnd = _fromNov1 + MOD(7 - WEEKDAY(_fromNov1, 2), 7)
+			VAR _fromUtc = _firstDay + IF(_firstDay > _fromDstStart && _firstDay <= _fromDstEnd, 4, 5) / 24
+			VAR _toY = YEAR(_lastDay)
+			VAR _toMar1 = DATE(_toY, 3, 1)
+			VAR _toNov1 = DATE(_toY, 11, 1)
+			VAR _toDstStart = _toMar1 + MOD(7 - WEEKDAY(_toMar1, 2), 7) + 7
+			VAR _toDstEnd = _toNov1 + MOD(7 - WEEKDAY(_toNov1, 2), 7)
+			VAR _toUtc = _lastDay + IF(_lastDay > _toDstStart && _lastDay <= _toDstEnd, 4, 5) / 24
+			VAR _runs =
+			    ADDCOLUMNS(
+			        VALUES(run_log[run_id]),
+			        "@start", CALCULATE(MIN(run_log[started_at_utc])),
+			        "@failed", CALCULATE(COUNTROWS(run_log), run_log[status] = "failed"),
+			        "@open", CALCULATE(COUNTROWS(run_log), run_log[status] = "started")
+			    )
+			RETURN
+			    COUNTROWS(FILTER(_runs, [@start] >= _fromUtc && [@start] < _toUtc && ISBLANK([@failed]) && NOT ISBLANK([@open])))
+		formatString: #,0
+		displayFolder: Pipeline health
+
+	/// End of the newest run whose steps all succeeded, in NY time, with its pipeline name.
+	measure 'Last successful run' =
+			VAR _runs =
+			    ADDCOLUMNS(
+			        FILTER(VALUES(run_log[run_id]), CALCULATE(COUNTROWS(run_log), run_log[status] <> "succeeded") = 0),
+			        "@end", CALCULATE(MAX(run_log[ended_at_utc])),
+			        "@pipeline", CALCULATE(MIN(run_log[pipeline_name]))
+			    )
+			VAR _last = TOPN(1, _runs, [@end], DESC)
+			VAR _end = MAXX(_last, [@end])
+			VAR _pipeline = MAXX(_last, [@pipeline])
+			VAR _endY = YEAR(_end)
+			VAR _endMar1 = DATE(_endY, 3, 1)
+			VAR _endNov1 = DATE(_endY, 11, 1)
+			VAR _endDstStart = _endMar1 + MOD(7 - WEEKDAY(_endMar1, 2), 7) + 7 + 7 / 24
+			VAR _endDstEnd = _endNov1 + MOD(7 - WEEKDAY(_endNov1, 2), 7) + 6 / 24
+			VAR _endNy = _end - IF(_end >= _endDstStart && _end < _endDstEnd, 4, 5) / 24
+			RETURN
+			    IF(ISBLANK(_end), BLANK(), FORMAT(_endNy, "yyyy-mm-dd hh:nn") & " NY time, " & _pipeline)
+		displayFolder: Pipeline health
+
+	column run_id
+		dataType: string
+		sourceProviderType: varchar(64)
+		lineageTag: 5c651954-9ca4-42ae-8457-b2b741083743
+		sourceLineageTag: run_id
+		summarizeBy: none
+		sourceColumn: run_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column parent_run_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(64)
+		lineageTag: ecec286f-4d3e-4dcb-985d-de191cfc843a
+		sourceLineageTag: parent_run_id
+		summarizeBy: none
+		sourceColumn: parent_run_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column pipeline_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: 6f763c6b-0e6c-47db-a8b9-3a6482a13f80
+		sourceLineageTag: pipeline_name
+		summarizeBy: none
+		sourceColumn: pipeline_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column step_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: bd4078e4-e6dd-4c2d-91c1-9dd2944f814c
+		sourceLineageTag: step_name
+		summarizeBy: none
+		sourceColumn: step_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column environment
+		dataType: string
+		sourceProviderType: varchar(10)
+		lineageTag: 67030928-cda6-48d2-92f2-752b6da5d7e0
+		sourceLineageTag: environment
+		summarizeBy: none
+		sourceColumn: environment
+
+		annotation SummarizationSetBy = Automatic
+
+	column status
+		dataType: string
+		sourceProviderType: varchar(20)
+		lineageTag: ed357e5b-3428-4197-9cc8-252e046c1661
+		sourceLineageTag: status
+		summarizeBy: none
+		sourceColumn: status
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_read
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 8af1d2b2-0ac0-4f13-bb93-e540c3cdefea
+		sourceLineageTag: rows_read
+		summarizeBy: sum
+		sourceColumn: rows_read
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_written
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 6ae85928-b4fc-4006-958a-f94b41448e50
+		sourceLineageTag: rows_written
+		summarizeBy: sum
+		sourceColumn: rows_written
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_rejected
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 33cb18c7-3618-4046-a834-dcfadcab76d7
+		sourceLineageTag: rows_rejected
+		summarizeBy: sum
+		sourceColumn: rows_rejected
+
+		annotation SummarizationSetBy = Automatic
+
+	column started_at_utc
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		sourceProviderType: datetime2
+		lineageTag: 5a9b0d3f-4cd9-4317-b0a2-0c1b8dec3440
+		sourceLineageTag: started_at_utc
+		summarizeBy: none
+		sourceColumn: started_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column ended_at_utc
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn:ss
+		sourceProviderType: datetime2
+		lineageTag: 796cc6f9-8b08-409e-8eda-6d3fcb176470
+		sourceLineageTag: ended_at_utc
+		summarizeBy: none
+		sourceColumn: ended_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column error_message
+		dataType: string
+		sourceProviderType: varchar(4000)
+		lineageTag: a4a78ec2-6840-401e-95b7-7e7bfa805a91
+		sourceLineageTag: error_message
+		summarizeBy: none
+		sourceColumn: error_message
+
+		annotation SummarizationSetBy = Automatic
+
+	column details_json
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(8000)
+		lineageTag: 32eea7c0-c2b4-42b5-a024-83a17f3296a3
+		sourceLineageTag: details_json
+		summarizeBy: none
+		sourceColumn: details_json
+
+		annotation SummarizationSetBy = Automatic
+
+	partition run_log = entity
+		mode: directLake
+		source
+			entityName: run_log
+			schemaName: ctl
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

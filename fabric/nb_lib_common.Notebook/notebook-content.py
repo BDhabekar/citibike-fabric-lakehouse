@@ -1,0 +1,686 @@
+# Fabric notebook source
+
+# METADATA ********************
+
+# META {
+# META   "kernel_info": {
+# META     "name": "synapse_pyspark"
+# META   },
+# META   "dependencies": {}
+# META }
+
+# CELL ********************
+
+from pyspark.sql import DataFrame, Window, functions as F
+
+
+def add_lineage_columns(df: DataFrame, source_file_col: str, run_id: str) -> DataFrame:
+    """Add the three lineage columns of docs/data-contracts.md to a DataFrame.
+
+    source_file_col: name of the column that already holds the file path.
+    Returns df plus _source_file (string), _run_id (string), _ingest_ts (timestamp).
+    """
+    if source_file_col not in df.columns:
+        raise ValueError(f"source_file_col '{source_file_col}' is not a column of the DataFrame")
+    return (
+        df.withColumn("_source_file", F.col(source_file_col).cast("string"))
+        .withColumn("_run_id", F.lit(run_id).cast("string"))
+        .withColumn("_ingest_ts", F.current_timestamp())
+    )
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+import json
+import re
+from datetime import datetime
+
+# Sources that land under Files/bronze/<source_id>/ingest_date=YYYY-MM-DD/run_id=<run_id>/
+# (docs/data-contracts.md §1). trips is not here: it lands under month=YYYYMM.
+LANDING_SOURCES = ("weather_archive", "weather_forecast", "gbfs_station_information", "gbfs_system_regions")
+
+CONFIG_LIBRARY = "vl_citibike"
+# Must match fabric/vl_citibike.VariableLibrary/variables.json; a test fails when they drift.
+CONFIG_VARIABLES = (
+    "env_name", "gbfs_base_url", "weather_archive_url", "weather_forecast_url",
+    "weather_latitude", "weather_longitude", "weather_hourly_vars", "trips_base_url",
+    "backfill_first_month", "backfill_last_month", "weather_backfill_start", "dq_max_reject_pct",
+)
+
+LAKEHOUSES = ("lh_bronze", "lh_silver")
+ONELAKE_HOST = "onelake.dfs.fabric.microsoft.com"
+
+# ctl.run_log.details_json is nvarchar(8000); ctl.usp_run_end fails above it (T021).
+EXIT_JSON_MAX_CHARS = 8000
+
+# ASCII only: \d would also accept digits from other scripts.
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
+_TABLE_RE = re.compile(r"[a-z][a-z0-9_]{0,127}")
+_WORKSPACE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,255}")
+# The landing folders, anchored at a path segment so 'xFiles/bronze/...' does not count.
+_LANDING_RE = re.compile(r"(?:^|/)Files/bronze/([^/]+)/ingest_date=([^/]+)/run_id=([^/]+)(?=/|$)")
+
+
+def _preview(value, limit=200):
+    """repr() of a value for an error message, cut short so a log never carries a huge string."""
+    text = repr(value)
+    return text if len(text) <= limit else text[:limit] + "...'"
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+def _validate_ingest_date(ingest_date):
+    if not isinstance(ingest_date, str) or not _DATE_RE.fullmatch(ingest_date):
+        raise ValueError(f"ingest_date must be YYYY-MM-DD, got {_preview(ingest_date)}")
+    try:
+        datetime.strptime(ingest_date, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"ingest_date is not a real calendar date, got {_preview(ingest_date)}") from None
+
+
+def _validate_run_id(run_id):
+    if not isinstance(run_id, str) or not _RUN_ID_RE.fullmatch(run_id):
+        raise ValueError(
+            "run_id must be 1-128 letters, digits, '_' or '-', starting with a letter or digit, "
+            f"got {_preview(run_id)}"
+        )
+
+
+def _validate_landing_source(source_id):
+    if source_id not in LANDING_SOURCES:
+        raise ValueError(f"source_id must be one of {LANDING_SOURCES}, got {_preview(source_id)}")
+
+
+def landing_dir(source_id, ingest_date, run_id):
+    """Return 'Files/bronze/<source_id>/ingest_date=<ingest_date>/run_id=<run_id>', no trailing slash.
+
+    The path is relative to the lakehouse root, the form the lakehouse's default mount and
+    notebookutils.fs accept. Callers add '/<file name>'.
+    ValueError, naming the parameter, when source_id is not in LANDING_SOURCES, ingest_date is not a
+    real YYYY-MM-DD date, or run_id has characters a folder name must not carry ('/', '=', spaces, '..').
+    """
+    _validate_landing_source(source_id)
+    _validate_ingest_date(ingest_date)
+    _validate_run_id(run_id)
+    return f"Files/bronze/{source_id}/ingest_date={ingest_date}/run_id={run_id}"
+
+
+def parse_landing_path(path):
+    """Return (source_id, ingest_date, run_id) from the path of a landed file or folder.
+
+    Accepts a relative path ('Files/bronze/...'), a full abfss:// path and a '/lakehouse/default/...'
+    path, with or without a file name or trailing slash. Every part is checked with the same rules
+    as landing_dir, so parse_landing_path(landing_dir(s, d, r) + '/f.json') == (s, d, r).
+    ValueError when the path has no landing folder, has more than one, or a part fails its check.
+    """
+    if not isinstance(path, str) or not path:
+        raise ValueError(f"path must be a non-empty string, got {_preview(path)}")
+    matches = _LANDING_RE.findall(path)
+    if not matches:
+        raise ValueError(f"not a landing path (no Files/bronze/<source>/ingest_date=/run_id=): {_preview(path)}")
+    if len(matches) > 1:
+        raise ValueError(f"path holds more than one landing folder: {_preview(path)}")
+    source_id, ingest_date, run_id = matches[0]
+    _validate_landing_source(source_id)
+    _validate_ingest_date(ingest_date)
+    _validate_run_id(run_id)
+    return (source_id, ingest_date, run_id)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+def _validate_count(name, value):
+    # bool is a subclass of int in Python, so True would otherwise pass as 1.
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"{name} must be an int >= 0, got {_preview(value)}")
+
+
+def exit_payload(notebook, run_id, rows_read, rows_written, rows_rejected, watermark=None, dq=None, message=""):
+    """Return the exit JSON of docs/conventions.md §6 as text, keys in contract order.
+
+    A notebook calls notebookutils.notebook.exit(exit_payload(...)) only when it succeeded;
+    a failure raises, so status is always "succeeded" here.
+    watermark: the new high-water mark as text (an ISO date or YYYYMM), or None.
+    dq: a list of rule-result dicts, [] when None. message: short text for the run log.
+    ValueError, naming the field, for a wrong type or value; ValueError mentioning the limit when
+    the JSON is longer than EXIT_JSON_MAX_CHARS, so the notebook fails, not ctl.usp_run_end.
+    Never put secrets or connection strings in message: it is stored in ctl.run_log.
+    """
+    if not isinstance(notebook, str) or not notebook.strip():
+        raise ValueError(f"notebook must be a non-empty string, got {_preview(notebook)}")
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError(f"run_id must be a non-empty string, got {_preview(run_id)}")
+    _validate_run_id(run_id)
+    _validate_count("rows_read", rows_read)
+    _validate_count("rows_written", rows_written)
+    _validate_count("rows_rejected", rows_rejected)
+    if watermark is not None and not isinstance(watermark, str):
+        raise ValueError(f"watermark must be text or None, got {_preview(watermark)}")
+    if dq is None:
+        dq = []
+    if not isinstance(dq, (list, tuple)) or not all(isinstance(row, dict) for row in dq):
+        raise ValueError(f"dq must be a list of dicts, got {_preview(dq)}")
+    if not isinstance(message, str):
+        raise ValueError(f"message must be text, got {_preview(message)}")
+
+    payload = {
+        "status": "succeeded",
+        "notebook": notebook,
+        "run_id": run_id,
+        "rows_read": rows_read,
+        "rows_written": rows_written,
+        "rows_rejected": rows_rejected,
+        "watermark": watermark,
+        "dq": list(dq),
+        "message": message,
+    }
+    try:
+        # allow_nan=False: NaN or Infinity in a dq value is not valid JSON and OPENJSON would reject it.
+        text = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"dq holds a value that is not plain JSON (str, number, bool, None): {exc}") from None
+    if len(text) > EXIT_JSON_MAX_CHARS:
+        raise ValueError(
+            f"exit payload is {len(text)} characters; ctl.run_log holds {EXIT_JSON_MAX_CHARS}. "
+            "Shorten message or log fewer dq rows."
+        )
+    return text
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+def get_config():
+    """Return {name: value} for every name in CONFIG_VARIABLES, read from vl_citibike's active value set.
+
+    Reads the library each call (not at %run time), so a test can stand in for notebookutils.
+    RuntimeError listing every variable it could not read; values are never put in the message.
+    """
+    import notebookutils  # Fabric only; imported here so CI can import this notebook
+
+    config, failed = {}, []
+    for name in CONFIG_VARIABLES:
+        try:
+            config[name] = notebookutils.variableLibrary.get(f"$(/**/{CONFIG_LIBRARY}/{name})")
+        except Exception as exc:  # noqa: BLE001 - collect every failure, then raise once
+            failed.append(f"{name} ({type(exc).__name__})")
+    if failed:
+        raise RuntimeError(f"could not read from variable library {CONFIG_LIBRARY}: {', '.join(failed)}")
+    return config
+
+
+def table_path(lakehouse, table):
+    """Return abfss://<workspace>@onelake.dfs.fabric.microsoft.com/<lakehouse>.Lakehouse/Tables/<table>.
+
+    The workspace is the one the notebook runs in, so the same code points at dev, test or prod.
+    Arguments are checked before Fabric is asked anything. ValueError naming 'lakehouse' or
+    'table' for a bad argument; RuntimeError when the workspace name cannot go into a path.
+    """
+    if lakehouse not in LAKEHOUSES:
+        raise ValueError(f"lakehouse must be one of {LAKEHOUSES}, got {_preview(lakehouse)}")
+    if not isinstance(table, str) or not _TABLE_RE.fullmatch(table):
+        raise ValueError(
+            "table must be 1-128 lowercase letters, digits or '_', starting with a letter, "
+            f"got {_preview(table)}"
+        )
+    import notebookutils  # Fabric only
+
+    workspace = notebookutils.runtime.context["currentWorkspaceName"]
+    if not isinstance(workspace, str) or not _WORKSPACE_RE.fullmatch(workspace):
+        raise RuntimeError(f"workspace name {_preview(workspace)} cannot be used in a OneLake path")
+    return f"abfss://{workspace}@{ONELAKE_HOST}/{lakehouse}.Lakehouse/Tables/{table}"
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Data-quality rules (T032): docs/conventions.md §6 (exit payload "dq"), docs/data-contracts.md §3 (quarantine).
+# A rule is a dict: name, severity ("error" or "warn"), condition (Spark SQL, true for a GOOD row),
+# threshold_pct (the share of failing rows, 0-100, that still lets the run pass), optional reason.
+import math
+
+DQ_SEVERITIES = ("error", "warn")
+DQ_RULE_KEYS = ("name", "severity", "condition", "threshold_pct")
+DQ_RESULT_KEYS = ("table", "rule", "severity", "rows_checked", "rows_failed", "threshold_pct", "passed")
+_RULE_NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
+
+
+class DataQualityError(RuntimeError):
+    """Raised by raise_if_failed when an error rule fails more rows than its threshold allows."""
+
+
+def _validate_rules(rules):
+    if not isinstance(rules, (list, tuple)) or not rules:
+        raise ValueError(f"rules must be a non-empty list of dicts, got {_preview(rules)}")
+    seen = set()
+    for i, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise ValueError(f"rules[{i}] must be a dict, got {_preview(rule)}")
+        missing = [key for key in DQ_RULE_KEYS if key not in rule]
+        if missing:
+            raise ValueError(f"rules[{i}] is missing {', '.join(missing)}")
+        unknown = sorted(set(rule) - set(DQ_RULE_KEYS) - {"reason"})
+        if unknown:
+            raise ValueError(f"rules[{i}] has unknown keys {', '.join(unknown)}")
+        name = rule["name"]
+        if not isinstance(name, str) or not _RULE_NAME_RE.fullmatch(name):
+            raise ValueError(
+                f"rules[{i}] name must be 1-64 lowercase letters, digits or '_', starting with a letter, "
+                f"got {_preview(name)}"
+            )
+        if name in seen:
+            raise ValueError(f"rule name {name} appears twice")
+        seen.add(name)
+        if rule["severity"] not in DQ_SEVERITIES:
+            raise ValueError(f"rule {name}: severity must be one of {DQ_SEVERITIES}, got {_preview(rule['severity'])}")
+        if not isinstance(rule["condition"], str) or not rule["condition"].strip():
+            raise ValueError(f"rule {name}: condition must be a non-empty Spark SQL expression")
+        threshold = rule["threshold_pct"]
+        if (
+            isinstance(threshold, bool)
+            or not isinstance(threshold, (int, float))
+            or not math.isfinite(threshold)
+            or not 0 <= threshold <= 100
+        ):
+            raise ValueError(f"rule {name}: threshold_pct must be a number from 0 to 100, got {_preview(threshold)}")
+        if "reason" in rule and (not isinstance(rule["reason"], str) or not rule["reason"].strip()):
+            raise ValueError(f"rule {name}: reason, when given, must be non-empty text")
+
+
+def apply_rules(df, rules, table=None):
+    """Check df against rules and split it. Returns (good_df, bad_df, results).
+
+    A row fails a rule when the condition is false or null. bad_df holds the rows that fail at least
+    one error rule, with dq_rule and dq_reason set by the FIRST error rule (in list order) they fail.
+    Warn rules never move a row; they are only counted. results is a list of dicts with the keys of
+    DQ_RESULT_KEYS, ready for exit_payload(dq=...): passed is rows_failed / rows_checked * 100 <= threshold_pct.
+    table: the contract table name the results are reported under (None leaves it null).
+    Reads no storage of its own: one aggregation over df for the counts; good_df and bad_df stay lazy,
+    so cache df first when it is expensive to compute. ValueError for a bad rule or a condition that
+    does not parse, names an unknown column or is not boolean.
+    """
+    from pyspark.errors import AnalysisException
+
+    _validate_rules(rules)
+    if table is not None and (not isinstance(table, str) or not _TABLE_RE.fullmatch(table)):
+        raise ValueError(f"table must be a contract table name or None, got {_preview(table)}")
+    taken = [col for col in ("dq_rule", "dq_reason") if col in df.columns]
+    if taken:
+        raise ValueError(f"df already has {', '.join(taken)}; apply_rules adds them")
+
+    fails = []
+    for rule in rules:
+        try:
+            condition = F.expr(rule["condition"])
+            kind = df.select(condition.alias("_c")).schema["_c"].dataType.typeName()
+        except AnalysisException as exc:
+            raise ValueError(f"rule {rule['name']}: condition {rule['condition']!r} does not work on df: {exc}") from None
+        if kind != "boolean":
+            raise ValueError(f"rule {rule['name']}: condition {rule['condition']!r} gives {kind}, not boolean")
+        # A rule states what a good row looks like, so an unknown (null) answer counts as a failure.
+        fails.append(~F.coalesce(condition, F.lit(False)))
+
+    counts = df.agg(
+        F.count(F.lit(1)).alias("rows"),
+        *[F.sum(F.when(fail, 1).otherwise(0)).alias(f"f{i}") for i, fail in enumerate(fails)],
+    ).first()
+    rows_checked = counts["rows"]
+    results = []
+    for i, rule in enumerate(rules):
+        rows_failed = counts[f"f{i}"] or 0  # sum over no rows is null
+        failed_pct = rows_failed * 100.0 / rows_checked if rows_checked else 0.0
+        results.append({
+            "table": table,
+            "rule": rule["name"],
+            "severity": rule["severity"],
+            "rows_checked": rows_checked,
+            "rows_failed": rows_failed,
+            "threshold_pct": float(rule["threshold_pct"]),
+            "passed": failed_pct <= rule["threshold_pct"],
+        })
+
+    errors = [(rule, fail) for rule, fail in zip(rules, fails, strict=True) if rule["severity"] == "error"]
+    if not errors:
+        return df, df.limit(0).withColumns({"dq_rule": F.lit(None).cast("string"), "dq_reason": F.lit(None).cast("string")}), results
+    dq_rule, dq_reason = F.lit(None).cast("string"), F.lit(None).cast("string")
+    for rule, fail in reversed(errors):  # built from the last rule back, so the first failing rule wins
+        reason = rule.get("reason") or f"not true: {rule['condition']}"
+        dq_rule = F.when(fail, F.lit(rule["name"])).otherwise(dq_rule)
+        dq_reason = F.when(fail, F.lit(reason)).otherwise(dq_reason)
+    tagged = df.withColumns({"dq_rule": dq_rule, "dq_reason": dq_reason})
+    good_df = tagged.filter(F.col("dq_rule").isNull()).drop("dq_rule", "dq_reason")
+    bad_df = tagged.filter(F.col("dq_rule").isNotNull())
+    return good_df, bad_df, results
+
+
+def quarantine_frame(bad_df, run_id):
+    """Shape bad_df for a quarantine table (docs/data-contracts.md §3), without writing it.
+
+    Every column of the row as it arrived becomes a string (structs, arrays and maps as JSON), then
+    dq_rule, dq_reason, _run_id (this run) and _quarantined_ts follow. An arriving _run_id (a bronze
+    lineage column) is kept as _source_run_id, so this run's id does not overwrite it.
+    """
+    if not isinstance(run_id, str) or not run_id:
+        raise ValueError(f"run_id must be a non-empty string, got {_preview(run_id)}")
+    _validate_run_id(run_id)
+    missing = [col for col in ("dq_rule", "dq_reason") if col not in bad_df.columns]
+    if missing:
+        raise ValueError(f"bad_df has no {', '.join(missing)}; pass the bad_df that apply_rules returned")
+    if "_quarantined_ts" in bad_df.columns or "_source_run_id" in bad_df.columns:
+        raise ValueError("bad_df already has _quarantined_ts or _source_run_id")
+    arrived = []
+    for field in bad_df.schema.fields:
+        if field.name in ("dq_rule", "dq_reason"):
+            continue
+        col = F.col(f"`{field.name}`")
+        if field.dataType.typeName() in ("struct", "array", "map"):
+            value = F.to_json(col)
+        else:
+            value = col.cast("string")
+        arrived.append(value.alias("_source_run_id" if field.name == "_run_id" else field.name))
+    return bad_df.select(
+        *arrived,
+        F.col("dq_rule").cast("string").alias("dq_rule"),
+        F.col("dq_reason").cast("string").alias("dq_reason"),
+        F.lit(run_id).cast("string").alias("_run_id"),
+        F.current_timestamp().alias("_quarantined_ts"),
+    )
+
+
+def write_quarantine(bad_df, table, run_id):
+    """Append bad_df to quarantine_<table> in lh_silver (Delta, append only). Returns the rows written.
+
+    Writes nothing, and creates no empty table version, when bad_df has no rows. mergeSchema lets a
+    new source column arrive without failing the run; every column is a string, so no type can clash.
+    """
+    if not isinstance(table, str) or not _TABLE_RE.fullmatch(table):
+        raise ValueError(f"table must be a contract table name, got {_preview(table)}")
+    frame = quarantine_frame(bad_df, run_id)
+    path = table_path("lh_silver", f"quarantine_{table}")
+    frame = frame.persist()  # counted, then written: compute the bad rows once
+    try:
+        rows = frame.count()
+        if rows:
+            frame.write.format("delta").mode("append").option("mergeSchema", "true").save(path)
+    finally:
+        frame.unpersist()
+    return rows
+
+
+def raise_if_failed(results):
+    """Raise DataQualityError naming every error rule whose result did not pass; return None otherwise.
+
+    Warn rules never raise. Call it after write_quarantine, so the bad rows are kept before the run fails.
+    """
+    if not isinstance(results, (list, tuple)) or not all(isinstance(row, dict) for row in results):
+        raise ValueError(f"results must be the list apply_rules returned, got {_preview(results)}")
+    failed = []
+    for row in results:
+        missing = [key for key in DQ_RESULT_KEYS if key not in row]
+        if missing:
+            raise ValueError(f"result {_preview(row)} is missing {', '.join(missing)}")
+        if row["severity"] == "error" and not row["passed"]:
+            checked = row["rows_checked"]
+            pct = row["rows_failed"] * 100.0 / checked if checked else 0.0
+            failed.append(
+                f"{row['table'] or '(no table)'}.{row['rule']}: {row['rows_failed']} of {checked} rows "
+                f"({pct:.2f}%) over the {row['threshold_pct']:g}% threshold"
+            )
+    if failed:
+        raise DataQualityError("data-quality check failed: " + "; ".join(failed))
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Open-Meteo hourly payloads (T034): docs/sources.md §1 (parallel arrays), docs/data-contracts.md §3 (weather_hourly).
+# "hourly" holds one array per variable, all indexed by "time": element i of each array belongs to time[i].
+
+LOCAL_TIME_ZONE = "America/New_York"  # ADR-009: UTC in storage, New York local time computed once in Spark
+
+# (Open-Meteo variable, weather_hourly column, column type), in contract order. The request's variable list
+# (vl_citibike weather_hourly_vars) must name the same variables; a test fails when they drift.
+OPEN_METEO_HOURLY_COLUMNS = (
+    ("temperature_2m", "temperature_c", "double"),
+    ("apparent_temperature", "apparent_temperature_c", "double"),
+    ("relative_humidity_2m", "relative_humidity_pct", "int"),
+    ("precipitation", "precipitation_mm", "double"),
+    ("rain", "rain_mm", "double"),
+    ("snowfall", "snowfall_cm", "double"),
+    ("cloud_cover", "cloud_cover_pct", "int"),
+    ("wind_speed_10m", "wind_speed_kmh", "double"),
+    ("weather_code", "weather_code", "int"),
+)
+
+# Explicit schema for from_json (docs/conventions.md §4). Every measured array is read as double, then cast:
+# a whole-number field typed int would turn the record null if the API ever wrote 65.0 instead of 65.
+OPEN_METEO_HOURLY_SCHEMA = (
+    "utc_offset_seconds int, hourly struct<time: array<string>, "
+    + ", ".join(f"{name}: array<double>" for name, _, _ in OPEN_METEO_HOURLY_COLUMNS)
+    + ">"
+)
+
+OPEN_METEO_OUTPUT_COLUMNS = ("hour_utc", "hour_local", *(column for _, column, _ in OPEN_METEO_HOURLY_COLUMNS))
+
+
+def explode_open_meteo_hourly(df_payload):
+    """Turn Open-Meteo payloads into one row per hour, with the weather_hourly column names.
+
+    df_payload: rows with a string column `payload` (a bronze_weather row, say). Its other columns are
+    carried onto every hour of that payload; `payload` itself is dropped. Returns hour_utc, hour_local,
+    the nine measured columns (docs/data-contracts.md §3), then the carried columns.
+
+    - The arrays are zipped (arrays_zip) and exploded, so row i takes element i of every array.
+    - A variable missing from the payload becomes a null column instead of losing the hours: arrays_zip
+      gives null when any input array is null, so a missing array is replaced by nulls as long as `time`.
+    - A null value stays null (the archive returns null for hours it has not measured yet).
+    - `time` decides the hours: a longer array is cut to its length, a shorter one is padded with nulls.
+    - hour_utc is `time` read as UTC, minus utc_offset_seconds (0 for this project's timezone=GMT requests,
+      taken as 0 when absent), so the session time zone plays no part. hour_local is New York time.
+    - A payload with no `hourly.time` gives no rows.
+    """
+    if "payload" not in df_payload.columns:
+        raise ValueError("df_payload has no payload column")
+    kind = df_payload.schema["payload"].dataType.typeName()
+    if kind != "string":
+        raise ValueError(f"payload must be a string column, got {kind}")
+    taken = sorted(set(OPEN_METEO_OUTPUT_COLUMNS) & set(df_payload.columns))
+    if taken:
+        raise ValueError(f"df_payload already has {', '.join(taken)}; explode_open_meteo_hourly adds them")
+
+    carried = [F.col(f"`{name}`") for name in df_payload.columns if name != "payload"]
+    parsed = F.from_json(F.col("payload"), OPEN_METEO_HOURLY_SCHEMA)
+    hourly = parsed["hourly"]
+    times = hourly["time"]
+    hours = F.greatest(F.size(times), F.lit(0))  # size(null) is -1 with ANSI off, as in Fabric's runtime
+    arrays = [times.alias("time")]
+    for name, _, _ in OPEN_METEO_HOURLY_COLUMNS:
+        filler = F.array_repeat(F.lit(None).cast("double"), hours)
+        # Cut to the length of time: arrays_zip pads to the LONGEST array, which would add hours with no time.
+        arrays.append(F.slice(F.coalesce(hourly[name], filler), 1, hours).alias(name))
+
+    exploded = df_payload.select(
+        *carried,
+        F.coalesce(parsed["utc_offset_seconds"], F.lit(0)).alias("_om_offset"),
+        F.explode(F.arrays_zip(*arrays)).alias("_om_hour"),
+    )
+    # "2026-04-01T00:00" + "Z" pins the zone, so to_timestamp does not use the session time zone.
+    wall = F.to_timestamp(F.concat(F.col("_om_hour.time"), F.lit("Z")), "yyyy-MM-dd'T'HH:mmX")
+    hour_utc = F.timestamp_seconds(F.unix_timestamp(wall) - F.col("_om_offset"))
+    measured = []
+    for name, column, kind in OPEN_METEO_HOURLY_COLUMNS:
+        value = F.col(f"_om_hour.{name}")
+        if kind == "int":
+            value = F.round(value)
+        measured.append(value.cast(kind).alias(column))
+    return exploded.select(
+        hour_utc.alias("hour_utc"),
+        F.from_utc_timestamp(hour_utc, LOCAL_TIME_ZONE).alias("hour_local"),
+        *measured,
+        *carried,
+    )
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Weather source priority (T036): ADR-018. Pure functions, no storage, so CI tests them on a local Spark.
+# Archive beats forecast; a newer file beats an older one of the same kind; a forecast never beats an archive row.
+
+# bronze_weather source_id -> (data_kind, source_priority); a lower priority wins.
+WEATHER_SOURCE_KIND = {
+    "weather_archive": ("archive", 1),
+    "weather_forecast": ("forecast", 2),
+}
+
+# The MERGE into weather_hourly (s = incoming row, t = silver row): replace only with a better source, or with a
+# newer file of the same source. A forecast (2) never passes against an archive row (1), and an equal or older
+# file never passes, so a re-run of the same rows changes nothing.
+WEATHER_UPSERT_CONDITION = (
+    "s.source_priority < t.source_priority "
+    "OR (s.source_priority = t.source_priority AND s.generated_at_utc > t.generated_at_utc)"
+)
+
+WEATHER_PRIORITY_COLUMNS = ("hour_utc", "data_kind", "source_priority", "generated_at_utc", "_source_file")
+
+
+def weather_all_null_archive():
+    """Column: true for an archive hour whose nine measured values are all null (an hour the archive has not
+    measured yet). Never null itself, so ~weather_all_null_archive() keeps forecast rows and rows with no kind."""
+    all_null = F.lit(True)
+    for _, column, _ in OPEN_METEO_HOURLY_COLUMNS:
+        all_null = all_null & F.col(column).isNull()
+    return F.coalesce(F.col("data_kind") == "archive", F.lit(False)) & all_null
+
+
+def best_weather_rows(candidates):
+    """The batch side of ADR-018: one row per hour_utc out of every file's rows for that hour.
+
+    Drops all-null archive hours first, so an unmeasured archive hour never wins over a forecast for the same hour.
+    Then keeps the lowest source_priority, then the newest generated_at_utc, then the larger _source_file, so the
+    pick is the same on every run. Columns come back unchanged.
+    """
+    missing = [c for c in WEATHER_PRIORITY_COLUMNS if c not in candidates.columns]
+    missing += [c for _, c, _ in OPEN_METEO_HOURLY_COLUMNS if c not in candidates.columns]
+    if missing:
+        raise ValueError(f"best_weather_rows needs {', '.join(missing)}")
+    if "_weather_rank" in candidates.columns:
+        raise ValueError("candidates already has _weather_rank; best_weather_rows adds it")
+    order = Window.partitionBy("hour_utc").orderBy(
+        F.col("source_priority").asc(), F.col("generated_at_utc").desc(), F.col("_source_file").desc()
+    )
+    return (
+        candidates.filter(~weather_all_null_archive())
+        .withColumn("_weather_rank", F.row_number().over(order))
+        .filter(F.col("_weather_rank") == 1)
+        .drop("_weather_rank")
+    )
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Rebinding a deployed pipeline to its own stage's warehouse (ADR-034, T078).
+ZERO_WORKSPACE_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def rebind_warehouse_endpoints(pipeline_content, workspace_id, endpoints):
+    """Point every warehouse activity of one pipeline definition at its own stage's SQL endpoint (ADR-034).
+
+    pipeline_content: the parsed pipeline-content.json; it is changed in place.
+    workspace_id: the workspace the pipeline lives in. endpoints: {warehouse id: SQL connection string} for that
+    workspace, as the Fabric REST API lists them.
+    A deployment rebinds an activity's workspaceId and artifactId to the target stage but keeps the source stage's
+    endpoint. Every DataWarehouse activity whose workspaceId is this workspace (or the all-zero Git placeholder)
+    gets the endpoint of the warehouse it names; activities on other workspaces are left alone, at any depth
+    (inside ForEach or If too). Returns how many activities changed; 0 means the definition was already right.
+    ValueError when an argument has the wrong type, or when an activity names a warehouse missing from endpoints.
+    """
+    if not isinstance(pipeline_content, dict):
+        raise ValueError(f"pipeline_content must be a dict, got {_preview(pipeline_content)}")
+    if not isinstance(workspace_id, str) or not workspace_id:
+        raise ValueError(f"workspace_id must be a non-empty string, got {_preview(workspace_id)}")
+    if not isinstance(endpoints, dict):
+        raise ValueError(f"endpoints must be a dict, got {_preview(endpoints)}")
+    own = {workspace_id.lower(), ZERO_WORKSPACE_ID}
+    known = {str(k).lower(): v for k, v in endpoints.items()}
+    changed = 0
+
+    def visit(node):
+        nonlocal changed
+        if isinstance(node, list):
+            for value in node:
+                visit(value)
+            return
+        if not isinstance(node, dict):
+            return
+        service = node.get("linkedService")
+        if isinstance(service, dict):
+            props = service.get("properties") or {}
+            target = props.get("typeProperties") or {}
+            if props.get("type") == "DataWarehouse" and str(target.get("workspaceId", "")).lower() in own:
+                warehouse = str(target.get("artifactId", "")).lower()
+                if warehouse not in known:
+                    raise ValueError(
+                        f"activity {node.get('name')!r} names warehouse {_preview(target.get('artifactId'))}, "
+                        "which is not in this workspace"
+                    )
+                if target.get("endpoint") != known[warehouse]:
+                    target["endpoint"] = known[warehouse]
+                    changed += 1
+        for value in node.values():
+            visit(value)
+
+    visit(pipeline_content)
+    return changed
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }

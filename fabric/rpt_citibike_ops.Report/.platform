@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "rpt_citibike_ops"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "95c59c14-2d8d-b162-4cdd-257ab0c8d9ac"
+  }
+}

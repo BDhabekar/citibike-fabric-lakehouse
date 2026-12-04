@@ -2,7 +2,7 @@
 
 ## 1. The build costs ₹0, and nothing can bill by accident
 
-- The project runs on the **Fabric trial capacity**: 60 days, 64 capacity units, no credit card. [Microsoft Learn: Fabric trial capacity](https://learn.microsoft.com/en-us/fabric/fundamentals/fabric-trial) and [Get started with Microsoft Fabric](https://microsoft.com/microsoft-fabric/getting-started), read Oct 23, 2026.
+- The project runs on the **Fabric trial capacity**: 60 days, no credit card. The capacity Fabric actually gave is **4 capacity units (an F4)**, not 64 (see ADR-023). [Microsoft Learn: Fabric trial capacity](https://learn.microsoft.com/en-us/fabric/fundamentals/fabric-trial) and [Get started with Microsoft Fabric](https://microsoft.com/microsoft-fabric/getting-started), read Oct 23, 2026.
 - The trial lives in Bharat's own tenant (`bharat-ade`). **No Azure subscription is attached to Fabric during the build.** The tenant's own Azure subscription is expired, so there is no payment method anywhere in the path. A bill is impossible, not just unlikely.
 - GitHub Actions is free for public repositories, and private repositories on GitHub Free get 2,000 minutes a month. CI here uses a few minutes a day.
 - The only money in the plan is the DP-700 exam fee (₹4,865 in the ADE plan; check the price, and any free-voucher offer, at booking).
@@ -12,7 +12,7 @@
 | Fact | What it means here |
 |---|---|
 | 60 days from the day it starts | Started in T004. The start and end dates are written in §6 below the same day. |
-| 64 CU, the size of an F64 | Plenty for this project. Timings seen on the trial are **not** what an F2 would give (an F2 is 1/32 of it). Say so in interviews. |
+| 4 CU, the size of an F4 (read in the Admin portal on Oct 26, 2026; the size cannot be changed) | An F4 is twice an F2 and 1/16 of the F64 first assumed. Whether it is enough is ADR-023 (Proposed). Timings seen on the trial are **not** what a larger capacity would give. Say so in interviews. |
 | Needs a per-user Power BI licence | The free Fabric licence, taken in T003. The trial includes a Power BI individual trial. |
 | When it ends | Workspaces drop off the capacity. Content is kept for 7 days and can be reattached to a paid capacity in that window, then it is gone. |
 | Cannot be restarted once cancelled | Never press Cancel trial. |
@@ -55,7 +55,7 @@ The last capacity row is the trap. Every guardrail below exists to stop it.
 2. **Budget first.** Before the capacity exists, a ₹500 monthly budget on the subscription, alerts at 50%, 90% and 100% to Gmail, and the same mail checks ADE HQ already runs.
 3. **Paused by default.** Resume for a session, pause at the end of it. Write the resume and pause times in the ADE HQ log.
 4. **A nightly automatic pause.** An Azure Automation runbook (or a Logic App) suspends the capacity at 23:00 IST every night, so a forgotten resume costs one evening, not a month. Built and tested before the first resume.
-5. **No always-on streaming.** The Eventstream is stopped and the Eventhouse has no minimum consumption set. The live path is a trial-only feature unless a decision says otherwise.
+5. **No always-on streaming.** The Eventstream is stopped and the Eventhouse has no minimum consumption set (the switch is now called Capacity Planner on the Eventhouse ribbon, "previously known as Always-on" per Microsoft Learn, "Schedule smart Eventhouse capacity control"; read Off on `eh_citibike` in T045, Dec 2, 2026). The live path is a trial-only feature unless a decision says otherwise.
 6. **No extra billing switches.** Autoscale Billing for Spark off. Capacity overage (preview, billed at three times the pay-as-you-go rate) off. OneLake disaster-recovery storage off.
 7. **Read the cost by meter** the day after every use (the habit from the Olist project).
 
@@ -64,14 +64,33 @@ The last capacity row is the trap. Every guardrail below exists to stop it.
 The trial has no price, but it has a size. Watch it in the Capacity Metrics app (installed in T005):
 
 - Run notebooks on the starter pool, and never leave a session running: stop it from the notebook toolbar when a sitting ends.
-- The live Eventstream polls every 60 seconds, all day. In dev it is stopped after T050; it runs continuously only in prod.
+- The live Eventstream polls every 60 seconds, all day. In dev it was stopped on Thu Dec 3, 2026, right after the T047 reading below (Bharat's choice); it runs in dev again only for T048 to T050, and T050 stops it. It runs continuously only in prod.
 - If the metrics app shows throttling, the fix is fewer concurrent jobs, not a bigger capacity.
+
+**Baseline read in T005 (Tue Oct 27, 2026; Compute page, 14-day view, data from Oct 26).** SKU F4 (the app labels it FTL4), average utilization 7.62%, peak 10.04%, no throttling, nothing rejected. Almost all of it came from one practice notebook session of about 2 h 21 min: 33,937 of the 34,705 CU-seconds in total. The lakehouse and its SQL endpoint spent the rest. With no work running, usage is near zero, so read 7.62% as the cost of one sitting, not an idle level. An F4 holds 4 x 86,400 = 345,600 CU-seconds a day, and 34,705 / 345,600 = 10.04%, which is exactly the peak: background work is spread over about 24 hours (from memory, unverified), so the peak is the sitting's total divided by a day's capacity. Rough budget: about ten sittings of that size a day before 100%, fewer when sittings overlap. This is the measured input for ADR-023 option (a). The app's own workspace is of type Power BI Pro (Workspace settings → Workspace type, Oct 27, 2026), so it is not assigned to the trial capacity and its refreshes do not spend F4 CU (my reading of the workspace type; Microsoft advises a Pro workspace for this reason). Source: Microsoft Fabric Capacity Metrics app, Compute page, read Oct 27, 2026.
+
+**Live stream, 24-hour reading (T047, read Thu Dec 3, 2026).** `es_station_status` has landed a poll a minute in `kqldb_citibike` since about 10:06 UTC on Wed Dec 2 (15:36 IST). Read on the Capacity Metrics app's TimePoint Detail page for the timepoint 21:24:00 IST on Thu Dec 3 (15:54 UTC; the app shows local time), whose background list holds every background operation smoothed into that timepoint, which is the 24 hours before it. The whole window falls after the stream started.
+
+| Item | CU-seconds in 24 h | Share of 345,600 | Average CU |
+|---|---|---|---|
+| Eventstream `es_station_status` | 79,608 | 23.0% | 0.92 |
+| Eventhouse `eh_citibike` (EventHouse UpTime) | 200,460 | 58.0% | 2.32 |
+| Stream path together | 280,069 | 81.0% | 3.24 |
+| Everything on the capacity in that window | 280,110 | 81.1% | 3.24 |
+
+- Eventstream by operation: Connector per vCore-hour 52,790 (15.3%), Eventstream per hour 19,181 (5.6%), Data traffic per GB 7,637 (2.2%), Processor per hour 0 (my reading: direct ingestion runs no processor), OneLake reads about 0. All three billed operations run for the full 86,400 seconds, so this part is flat whatever the stream carries.
+- Eventhouse: 1,431 UpTime operations, 85,680 seconds of uptime in the window. The minutes on screen were 255 CU-seconds each, which is 4.25 CU, the smallest minimum-consumption size Microsoft lists for an Eventhouse (Learn, "Manage and monitor an eventhouse"); the window's average is 2.32 CU, so many minutes billed less. Why, I did not check. Microsoft's page: UpTime counts the seconds an Eventhouse is active against the virtual cores autoscale gives it (Learn, "Eventhouse and KQL Database consumption", read Dec 3, 2026).
+- KQL database, queryset and lakehouses together: 41 CU-seconds.
+- Throttling 0 seconds, nothing rejected, no overage carried forward. The 14-day peak on the Compute page is 82.23%, which I read as this steady level plus the T047 build sitting.
+
+**What it means.** While the dev stream runs, 81% of the F4 is spoken for before any other work: about 65,500 CU-seconds a day are left, near two notebook sittings the size of T005's (34,705). A second copy of the stream path (prod, from T079) would need another 81%, so the two cannot run together on this capacity. Stopping only the Eventstream saves at most 23%; the Eventhouse is the larger part. Whether the Eventhouse stops billing when nothing is ingested or queried was not tested. Source: Microsoft Fabric Capacity Metrics app, Compute and TimePoint Detail pages, read Dec 3, 2026 (evidence in the private notes, T047-11 to T047-16).
 
 ## 6. Trial dates (filled in by T004)
 
 | | |
 |---|---|
-| Trial started | — |
-| Trial ends | — |
-| Region chosen | — |
-| Last day to finish screenshots, publish and DP-700 practice on live items | trial end minus 7 days |
+| Trial started | Mon Oct 26, 2026, about 02:21 IST (the capacity's own name carries 2026-10-25 20:51 UTC) |
+| Trial ends | about Fri Dec 25, 2026 (60 days from the start; the Admin portal showed 59 days left at 09:15 IST on Oct 26) |
+| Region chosen | Central India (the default offered; no choice was needed) |
+| Capacity size | 4 CU (F4), cannot be resized |
+| Last day to finish screenshots, publish and DP-700 practice on live items | Fri Dec 18, 2026 (trial end minus 7 days) |

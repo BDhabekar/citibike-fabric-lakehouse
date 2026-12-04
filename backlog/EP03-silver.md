@@ -11,13 +11,13 @@ As an operator, I want every silver load to record which checks ran and how many
 
 #### T032 · DQ runner and quarantine writer in `nb_lib_common`
 - **Story:** US013
-- **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
+- **ADO:** #59
+- **Owner:** Claude builds
 - **Estimate:** 60 min
-- **Sprint:** 3
+- **Sprint:** 4
 - **Depends on:** T029
 - **DP-700:** 2.2, 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §6, docs/data-contracts.md §3 (quarantine)
 **Do**
 1. A rule is a dict: `name`, `severity` (`error`/`warn`), `condition` (a Spark SQL expression that is true for a *good* row), `threshold_pct`.
@@ -25,25 +25,25 @@ As an operator, I want every silver load to record which checks ran and how many
 3. `write_quarantine(bad_df, table, run_id)` appends to `quarantine_<table>` in `lh_silver`.
 4. `raise_if_failed(results)` raises with a readable message when any error rule exceeds its threshold.
 **Acceptance**
-- [ ] The three functions exist; `apply_rules` never reads storage (testable in CI).
-- [ ] A scratch run on 10 made-up rows routes the 2 bad rows to quarantine with the right reasons.
-**Result:** —
+- [x] The three functions exist; `apply_rules` never reads storage (testable in CI).
+- [x] A scratch run on 10 made-up rows routes the 2 bad rows to quarantine with the right reasons.
+**Result:** nb_lib_common has apply_rules, quarantine_frame, write_quarantine, raise_if_failed and DataQualityError (Fabric commit 5db8b59, byte-identical to the tested file); 44 tests in tests/test_lib_dq.py. Scratch run in dev on 10 made-up hours: 8 good, 2 quarantined to lh_silver quarantine_t032_scratch (temperature_in_range 61.0, precipitation_not_negative -0.2, reasons as written), all columns strings plus _quarantined_ts; thresholds at 5% raised DataQualityError naming both rules. Arriving _run_id kept as _source_run_id.
 
 #### T033 · Tests for the DQ runner
 - **Story:** US013
+- **ADO:** #60
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 30 min
-- **Sprint:** 3
+- **Sprint:** 4
 - **Depends on:** T032
 - **DP-700:** 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §4
 **Do**
-1. `tests/test_dq.py`: good rows pass; one error rule; two error rules (first one wins in `dq_rule`); warn rule counted not quarantined; threshold exceeded raises; nulls in the checked column count as failures.
+1. `tests/test_lib_dq.py` (T032 had already written the runner's tests there, so T033 adds its cases to the same file): good rows pass; one error rule; two error rules (first one wins in `dq_rule`); warn rule counted not quarantined; threshold exceeded raises; nulls in the checked column count as failures.
 **Acceptance**
-- [ ] All tests pass locally.
-**Result:** —
+- [x] All tests pass locally.
+**Result:** 6 new test cases in tests/test_lib_dq.py (50 there, 222 in all, pass on pyspark 4.1.1 / Python 3.13 / Java 21): clean frame end to end, one error rule alone, first error rule wins in both list orders, threshold edge through raise_if_failed; warn-counted, threshold-raises and null-fails were already covered by T032's tests. Two deliberate breaks of the runner were caught (3 and 5 failures). Card named tests/test_dq.py; the file is test_lib_dq.py.
 
 ## FT11 · Weather silver
 
@@ -53,31 +53,31 @@ As an analyst, I want one weather row per UTC hour, preferring measured archive 
 
 #### T034 · Flatten Open-Meteo's parallel arrays
 - **Story:** US014
-- **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
+- **ADO:** #63
+- **Owner:** Claude builds
 - **Estimate:** 60 min
-- **Sprint:** 3
+- **Sprint:** 4
 - **Depends on:** T032
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §1, docs/data-contracts.md §3 (weather_hourly)
 **Do**
 1. In `nb_lib_common`: `explode_open_meteo_hourly(df_payload)` takes rows with a `payload` string, parses it with an explicit schema (`hourly` as a struct of arrays), `arrays_zip`s the arrays, `explode`s, and returns one row per hour with the contract's column names (UTC `hour_utc` from `time`, which is GMT).
 2. Claude adds `tests/test_weather_explode.py` with a 3-hour payload, including a `null` value and a missing variable.
 **Acceptance**
-- [ ] The function returns 3 rows for the test payload, columns named as in the contract.
-- [ ] The test passes.
-**Result:** —
+- [x] The function returns 3 rows for the test payload, columns named as in the contract.
+- [x] The test passes.
+**Result:** explode_open_meteo_hourly(df_payload) in nb_lib_common (explicit schema, arrays cut to the length of time then arrays_zip + explode, missing variable = null column, hour_utc = time as UTC minus utc_offset_seconds, hour_local New York, other input columns carried); 3 rows with the contract columns from the test payload; tests/test_weather_explode.py 14 tests, 236 in all, pass; three deliberate breaks caught. Not yet in the dev workspace: T035 sends nb_lib_common to Fabric with the notebook that uses it.
 
 #### T035 · `nb_silver_weather_hourly` with source-priority upsert
 - **Story:** US014
-- **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
+- **ADO:** #64
+- **Owner:** Claude builds
 - **Estimate:** 75 min
-- **Sprint:** 3
+- **Sprint:** 4
 - **Depends on:** T034
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-018, docs/data-contracts.md §3 (weather_hourly)
 **Do**
 1. Read `bronze_weather` rows newer than the silver table's last `_source_file` set (Claude explains the choice: anti-join on `_source_file` against a small processed list, or a `_ingest_ts` watermark).
@@ -85,28 +85,28 @@ As an analyst, I want one weather row per UTC hour, preferring measured archive 
 3. `apply_rules` (hour unique, temperature range, precipitation ≥ 0); quarantine bad rows.
 4. `MERGE` into `weather_hourly` with the ADR-018 conditions.
 5. Exit payload with counts and `dq`.
-6. Run, run again (no change), then load a new forecast file and run (only forecast hours change).
+6. Run, then run again (no change). In version 1.0 only archive rows exist, so the forecast side of the priority rule is proved by the tests in T036; it is seen on real files when T027 lands the forecast (version 1.1).
 **Acceptance**
-- [ ] One row per hour from 2026-04-01 to tomorrow + 1.
-- [ ] An archive row is never replaced by a forecast row (Claude's check query returns 0).
-- [ ] Second run reports 0 rows written.
-**Result:** —
+- [x] One row per hour from 2026-04-01 to the last hour the archive returned (the hours up to tomorrow + 1 come with the forecast source in version 1.1).
+- [x] An archive row is never replaced by a forecast row (Claude's check query returns 0).
+- [x] Second run reports 0 rows written.
+**Result:** nb_silver_weather_hourly in dev (workspace commit 3b7cdbb): reads bronze_weather rows with _ingest_ts past the newest generated_at_utc in silver, explodes them with explode_open_meteo_hourly, drops all-null archive hours, checks hour_present, temperature_in_range and precipitation_not_negative on every candidate hour (before the dedup, so a bad value in one file does not hide a good one in another), quarantines to quarantine_weather once per file and hour, keeps the best row per hour (priority, then newest file), MERGEs on hour_utc with the ADR-018 condition, then checks hour_unique (error) and archive_gap_at_most_2h (warn) over the table. Run 1: 14 files, 7,008 hours read, 5,904 inserted, 0 quarantined; run 2: 0 read, 0 written, no new Delta version. weather_hourly holds 2026-04-01 00:00 to 2026-12-02 23:00 UTC, 5,904 rows = 5,904 hours, last hour = last measured archive hour in bronze; 0 archive hours held by a forecast row. nb_lib_common with T034's function pulled into the workspace by Update all (0702a31). UI difference: a notebook job from the Job Scheduler API failed with HTTP 430 TooManyRequestsForCapacity while another Spark session was open on the F4; one session at a time works.
 
 #### T036 · Tests for the weather priority rule
 - **Story:** US014
+- **ADO:** #65
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 30 min
-- **Sprint:** 3
+- **Sprint:** 4
 - **Depends on:** T035
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-018
 **Do**
 1. Move the batch dedup logic into a pure function in `nb_lib_common` (Bharat commits; Claude edits per conventions §9 if needed) and test: archive beats forecast; newer forecast beats older; forecast never beats archive; all-null archive row dropped.
 **Acceptance**
-- [ ] Four tests pass.
-**Result:** —
+- [x] Four tests pass.
+**Result:** ADR-018 lives in nb_lib_common (best_weather_rows, weather_all_null_archive, WEATHER_UPSERT_CONDITION), nb_silver_weather_hourly calls it; 17 tests in tests/test_weather_priority.py (the card's 4 plus tie-break, all-null forecast kept, and the MERGE condition on 6 cases), 253 in all; in dev the library pick over all 7,008 bronze hours equals weather_hourly (5,904 rows, 0 differ) and the notebook reran green with 0 written
 
 ## FT12 · Station silver
 
@@ -116,11 +116,11 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 
 #### T037 · `nb_silver_region`
 - **Story:** US015
+- **ADO:** #68
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 30 min
-- **Sprint:** 3
-- **Depends on:** T029, T032
+- **Sprint:** 5
+- **Depends on:** T025, T029, T032
 - **DP-700:** 2.2
 - **Status:** todo
 - **Read first:** docs/data-contracts.md §3 (region), docs/sources.md §3
@@ -133,17 +133,17 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 
 #### T038 · SCD Type 2 function with deterministic keys
 - **Story:** US015
+- **ADO:** #69
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 75 min
-- **Sprint:** 3
+- **Sprint:** 5
 - **Depends on:** T032
 - **DP-700:** 2.1, 2.2
 - **Status:** todo
-- **Read first:** docs/decisions.md ADR-010, ADR-011; docs/data-contracts.md §3 (station_scd2)
+- **Read first:** docs/decisions.md ADR-010, ADR-011, ADR-028; docs/data-contracts.md §3 (station_scd2)
 **Do**
 1. Claude teaches SCD2 on a 3-station made-up example first (new, changed, missing) before any code.
-2. In `nb_lib_common`: `scd2_changes(current_df, snapshot_df, snapshot_ts)` → a DataFrame of actions (`insert_new`, `close`, `insert_version`, `close_missing`) with the new rows' `station_version_key = xxhash64(station_id, valid_from_utc)` and `attr_hash`.
+2. In `nb_lib_common`: `scd2_changes(current_df, snapshot_df, snapshot_ts)` → a DataFrame of actions (`insert_new`, `close`, `insert_version`, `close_missing`) with the new rows' `station_version_key = xxhash64(station_id, valid_from_utc)` and `attr_hash`. An `insert_new` row takes `valid_from_utc = 1900-01-01 00:00:00`; an `insert_version` row takes `snapshot_ts` (ADR-028).
 3. Pure function: DataFrames in, DataFrame out; the MERGE is done by the notebook (T039).
 **Acceptance**
 - [ ] On the made-up example the function returns exactly the actions Claude predicted in the lesson.
@@ -151,11 +151,11 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 
 #### T039 · `nb_silver_station_scd2`
 - **Story:** US015
+- **ADO:** #70
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 60 min
-- **Sprint:** 3
-- **Depends on:** T038
+- **Sprint:** 5
+- **Depends on:** T025, T038
 - **DP-700:** 2.1, 2.2
 - **Status:** todo
 - **Read first:** docs/data-contracts.md §3 (station_scd2), docs/decisions.md ADR-011
@@ -173,18 +173,18 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 
 #### T040 · Tests for SCD2
 - **Story:** US015
+- **ADO:** #71
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 3
+- **Sprint:** 5
 - **Depends on:** T038
 - **DP-700:** 2.1
 - **Status:** todo
 - **Read first:** docs/decisions.md ADR-011
 **Do**
-1. `tests/test_scd2.py`: new station; unchanged station (no action); capacity change (close + insert); station missing (close); same snapshot twice (no action); coordinates differing only after the 6th decimal (no action); keys stable across two runs.
+1. `tests/test_scd2.py`: new station; unchanged station (no action); capacity change (close + insert); station missing (close); same snapshot twice (no action); coordinates differing only after the 6th decimal (no action); keys stable across two runs; a new station's first version opens at `1900-01-01` and its next version at the snapshot time (ADR-028).
 **Acceptance**
-- [ ] Seven tests pass.
+- [ ] Eight tests pass.
 **Result:** —
 
 ## FT13 · Trips silver
@@ -195,10 +195,10 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 
 #### T041 · `nb_silver_trips`
 - **Story:** US016
+- **ADO:** #74
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 90 min
-- **Sprint:** 3
+- **Sprint:** 5
 - **Depends on:** T030, T032
 - **DP-700:** 2.2
 - **Status:** todo
@@ -218,10 +218,10 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 
 #### T042 · Tests for the trip rules
 - **Story:** US016
+- **ADO:** #75
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 3
+- **Sprint:** 5
 - **Depends on:** T041
 - **DP-700:** 2.2
 - **Status:** todo
@@ -235,10 +235,10 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 
 #### T043 · Station-id conformance check between trips and stations
 - **Story:** US016
+- **ADO:** #76
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 3
+- **Sprint:** 5
 - **Depends on:** T039, T041
 - **DP-700:** 2.2
 - **Status:** todo
@@ -246,7 +246,7 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 **Do**
 1. Query: share of `trips.start_station_short_name` values (non-null) that match a `station_scd2.short_name` valid at the trip's start time; list the top 20 unmatched names with counts.
 2. Claude explains the result and what gold does with unmatched rides (unknown member `-1`).
-3. The share becomes a warn rule in `dq.usp_run_checks` (T062) with the threshold Claude proposes from this number.
+3. The share becomes a warn rule in `dq.usp_run_checks` (added to it in T065) with the threshold Claude proposes from this number.
 **Acceptance**
 - [ ] Match share and top unmatched list in the Result line and the explained notes.
 **Result:** —
@@ -259,20 +259,21 @@ As an operator, I want partitioning, file sizes and old versions managed, so tha
 
 #### T044 · Table layout and `nb_ops_table_maintenance`
 - **Story:** US017
+- **ADO:** #79
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 3
+- **Sprint:** 6
 - **Depends on:** T041
 - **DP-700:** 3.3
 - **Status:** todo
-- **Read first:** docs/data-contracts.md §2–3 (partitions)
+- **Read first:** docs/data-contracts.md §2–3 (partitions); docs/decisions.md ADR-024
+**Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
-1. Claude lays out the options (partitioning, V-Order, optimize-write, Z-order, VACUUM retention) with their cost, checks Microsoft's current property names, and recommends.
+1. Claude lays out the options (partitioning, V-Order, optimize-write, Z-order, VACUUM retention) with their cost, checks Microsoft's current property names, and recommends. The environment runs Runtime 2.0 (ADR-024): read its defaults first (deletion vectors on for new tables, adaptive target file size, `OPTIMIZE` fast mode, optimize-write no longer set) so no setting is chosen against 1.3 behaviour.
 2. Apply the chosen table properties to the silver tables.
 3. `nb_ops_table_maintenance`: for each bronze and silver table, `OPTIMIZE` (with Z-order where chosen) and `VACUUM` with 7-day retention; exit payload with files before/after.
 4. Run once; note the file counts.
 **Acceptance**
-- [ ] Settings and reasons written in the Result line and ADR log (Claude adds ADR-022).
+- [ ] Settings and reasons written in the Result line and ADR log (Claude adds the next free ADR number; ADR-022 to ADR-024 are taken).
 - [ ] The notebook runs green; file counts before/after recorded.
 **Result:** —

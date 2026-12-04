@@ -11,16 +11,16 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 
 #### T084 · README in full
 - **Story:** US029
+- **ADO:** #150
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 90 min
-- **Sprint:** 6
-- **Depends on:** T079, T082
+- **Sprint:** 5
+- **Depends on:** T080, T082
 - **DP-700:** —
 - **Status:** todo
 - **Read first:** docs/architecture.md, docs/decisions.md, the Result lines of every done task (`tools/backlog.py summary` and the epic files)
 **Do**
-1. Sections: what it answers; the picture; one run, step by step; design decisions with what was rejected (from the ADRs); numbers (rows per layer, run times, rejects, CU of a daily run); cost (₹0 on the trial, what an F2 would cost); security; CI/CD; Fabric vs Databricks (a short table drawn from the Olist project); known gaps; "at 100 times the scale"; how it was built (one line: built with an AI assistant, Claude, as in the Olist repo); attributions.
+1. Sections: what it answers; what version 1.0 holds and what waits for 1.1 (ADR-029); the picture; one run, step by step; design decisions with what was rejected (from the ADRs); numbers (rows per layer, run times, rejects, CU of a daily run); cost (₹0 on the trial, what an F2 would cost); security; CI/CD; Fabric vs Databricks (a short table drawn from the Olist project); known gaps; "at 100 times the scale"; how it was built (one line: built with an AI assistant, Claude, as in the Olist repo); attributions.
 2. Screenshots from the evidence folder, renamed, into `docs/img/`.
 3. Humanised writing, Bharat's voice, no AI tells.
 **Acceptance**
@@ -30,11 +30,11 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 
 #### T085 · Evidence pack
 - **Story:** US029
+- **ADO:** #151
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 6
-- **Depends on:** T079
+- **Sprint:** 5
+- **Depends on:** T080
 - **DP-700:** —
 - **Status:** todo
 - **Read first:** docs/environments.md §5
@@ -47,10 +47,10 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 
 #### T086 · Make the repo public
 - **Story:** US029
+- **ADO:** #152
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 20 min
-- **Sprint:** 6
+- **Sprint:** 5
 - **Depends on:** T084, T085
 - **DP-700:** —
 - **Status:** todo
@@ -70,16 +70,16 @@ As a candidate, I want to explain the project fluently and answer its likely que
 
 #### T087 · Twenty-five Fabric questions into the interview bank
 - **Story:** US030
+- **ADO:** #154
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 45 min
-- **Sprint:** 6
+- **Sprint:** 5
 - **Depends on:** T084
 - **DP-700:** —
 - **Status:** todo
-- **Read first:** D:\MissionAzureDataEngineer\career\interview-bank-plan.md
+- **Read first:** D:\GitRepositories\interview-prep\interview-bank-plan.md
 **Do**
-1. Add 25 `Q-###` blocks to `career/interview-bank.md` in ADE HQ, each answered from this project's own decisions and numbers (lakehouse vs warehouse, Direct Lake and fallback, SCD2 with deletes, idempotency, streaming design, CI/CD path, security, cost, troubleshooting).
+1. Add 25 `Q-###` blocks to `interview-bank.md` in `D:\GitRepositories\interview-prep`, each answered from this project's own decisions and numbers (lakehouse vs warehouse, Direct Lake and fallback, SCD2 with deletes, idempotency, streaming design, CI/CD path, security, cost, troubleshooting).
 2. Rebuild the Career HQ Interview tab as the bank plan says.
 **Acceptance**
 - [ ] 25 new blocks, each tied to a decision or a number in this repo.
@@ -87,10 +87,10 @@ As a candidate, I want to explain the project fluently and answer its likely que
 
 #### T088 · Ten-minute walkthrough, out loud
 - **Story:** US030
+- **ADO:** #155
 - **Owner:** Bharat builds (Claude guides)
-- **Model:** Sonnet
 - **Estimate:** 60 min
-- **Sprint:** 6
+- **Sprint:** 5
 - **Depends on:** T086
 - **DP-700:** —
 - **Status:** todo
@@ -104,10 +104,10 @@ As a candidate, I want to explain the project fluently and answer its likely que
 
 #### T089 · Trial-end checklist
 - **Story:** US030
+- **ADO:** #156
 - **Owner:** Claude builds
-- **Model:** Sonnet
 - **Estimate:** 30 min
-- **Sprint:** 6
+- **Sprint:** 5
 - **Depends on:** T086
 - **DP-700:** —
 - **Status:** todo

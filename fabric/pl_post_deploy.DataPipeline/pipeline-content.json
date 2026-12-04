@@ -1,0 +1,458 @@
+{
+  "properties": {
+    "description": "Post-deployment set-up of a stage (T078, ADR-014): deployment moves items but no data, so after each deploy this run makes the stage ready for pl_daily. 1 lh_bronze folders and the seed-file check (nb_post_deploy), 2 ctl config and the weather watermark (ctl.usp_seed_config, weather_backfill_start from vl_citibike), 3 dim.date. Every step is safe to run again. Failure path as pl_daily (T067).",
+    "activities": [
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_run_id",
+          "value": {
+            "value": "@if(empty(pipeline().parameters.run_id), pipeline().RunId, pipeline().parameters.run_id)",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_run_id",
+        "description": "run_id defaults to this run's RunId; the run logs under it.",
+        "dependsOn": []
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_post_deploy",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_start",
+        "description": "Opens the ctl.run_log row for this post-deployment run. The ctl tables arrive with wh_gold, empty.",
+        "dependsOn": [
+          {
+            "activity": "set_v_run_id",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "31e664cf-fb98-86e0-4137-717f7047ad73",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.00:30:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_post_deploy",
+        "description": "Step 1 (files): creates the lh_bronze folders that are missing and checks the seed file; a missing or wrong seed fails here, before anything is seeded.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_start",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_seed_config]",
+          "storedProcedureParameters": {
+            "weather_start": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_weather_backfill_start",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_seed_config",
+        "description": "Step 2 (config): inserts the five ctl.source_config rows and the weather_archive watermark when missing, starting at this stage's weather_backfill_start. Never overwrites a watermark that loads moved.",
+        "dependsOn": [
+          {
+            "activity": "nb_post_deploy",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[gold].[usp_load_dim_date]",
+          "storedProcedureParameters": {}
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_dim_date",
+        "description": "Step 3 (gold): reloads dim.date, 2026-01-01 to 2027-12-31 (delete and insert, ADR-017). Version 1.1 adds the df_weather_codes refresh after it (T056).",
+        "dependsOn": [
+          {
+            "activity": "sp_seed_config",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_post_deploy",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"pipeline\":\"', pipeline().PipelineName, '\",\"run_id\":\"', variables('v_run_id'), '\",\"steps\":3,\"weather_start\":\"', pipeline().libraryVariables.vl_citibike_weather_backfill_start, '\",\"files\":', activity('nb_post_deploy').output.result.exitValue, '}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end",
+        "description": "Closes the ctl.run_log row; details_json carries the notebook's exit JSON (folders created, seed rows).",
+        "dependsOn": [
+          {
+            "activity": "sp_dim_date",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('nb_post_deploy: ', substring(activity('nb_post_deploy').error.message, 0, min(length(activity('nb_post_deploy').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_nb_post_deploy",
+        "description": "Step 1 failure path: keeps the failed activity and its error (for a missing seed, the fix) for the run row.",
+        "dependsOn": [
+          {
+            "activity": "nb_post_deploy",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('sp_seed_config: ', substring(activity('sp_seed_config').error.message, 0, min(length(activity('sp_seed_config').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_seed_config",
+        "description": "Step 2 failure path: keeps the failed activity and its error for the run row.",
+        "dependsOn": [
+          {
+            "activity": "sp_seed_config",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('sp_dim_date: ', substring(activity('sp_dim_date').error.message, 0, min(length(activity('sp_dim_date').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_dim_date",
+        "description": "Step 3 failure path: keeps the failed activity and its error for the run row.",
+        "dependsOn": [
+          {
+            "activity": "sp_dim_date",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_post_deploy",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@if(empty(variables('v_error')), 'A logging or setup step failed, not a step; see the activity runs of this pipeline run.', variables('v_error'))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end_failed",
+        "description": "Failure path: closes the run row as failed with the failed activity's error. Runs when sp_run_end failed or was skipped, after every error handler has finished or been skipped (as pl_daily, T067).",
+        "dependsOn": [
+          {
+            "activity": "sp_run_end",
+            "dependencyConditions": [
+              "Failed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_nb_post_deploy",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_seed_config",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_dim_date",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": {
+            "value": "@concat('pl_post_deploy failed in run ', variables('v_run_id'), ': ', if(empty(variables('v_error')), 'a logging or setup step failed', variables('v_error')), ' See ctl.run_log.')",
+            "type": "Expression"
+          },
+          "errorCode": "500"
+        },
+        "name": "fail_pipeline",
+        "description": "Failure path: makes the run report Failed even when the handlers succeed.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_end_failed",
+            "dependencyConditions": [
+              "Completed"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "run_id": {
+        "type": "string",
+        "defaultValue": ""
+      }
+    },
+    "libraryVariables": {
+      "vl_citibike_env_name": {
+        "type": "String",
+        "variableName": "env_name",
+        "libraryName": "vl_citibike"
+      },
+      "vl_citibike_weather_backfill_start": {
+        "type": "String",
+        "variableName": "weather_backfill_start",
+        "libraryName": "vl_citibike"
+      }
+    },
+    "variables": {
+      "v_run_id": {
+        "type": "String"
+      },
+      "v_error": {
+        "type": "String",
+        "defaultValue": ""
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "queryset": {
+    "version": "1.0.0",
+    "dataSources": [
+      {
+        "id": "de593fce-0962-4bca-8e68-8016de7dbd7a",
+        "clusterUri": "https://trd-cvrt20mndb4tt69uku.z5.kusto.fabric.microsoft.com",
+        "type": "Fabric",
+        "databaseItemId": "3937c388-620d-461c-956c-d3be94d5f424"
+      }
+    ],
+    "tabs": [
+      {
+        "id": "68032e7e-f203-4b37-894e-29c301d8e890",
+        "content": "union withsource = T station_status_raw, station_status\n| summarize rows = count() by T",
+        "title": "Tab",
+        "dataSourceId": "de593fce-0962-4bca-8e68-8016de7dbd7a"
+      }
+    ],
+    "querysetType": "Embedded"
+  }
+}

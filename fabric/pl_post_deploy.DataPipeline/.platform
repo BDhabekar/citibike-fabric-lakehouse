@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "pl_post_deploy",
+    "description": "Post-deployment set-up of a stage: folders and seed check, ctl config, dim.date (T078)."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "2d257c2c-b309-b1fc-4dd2-da4095ccee23"
+  }
+}

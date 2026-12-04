@@ -15,10 +15,11 @@ Type notation: Spark types for lakehouse tables, T-SQL types for the warehouse, 
 | `gbfs_station_information` | `Files/bronze/gbfs_station_information/ingest_date=YYYY-MM-DD/run_id=<run_id>/station_information.json` | `pl_ingest_gbfs_reference` |
 | `gbfs_system_regions` | `Files/bronze/gbfs_system_regions/ingest_date=YYYY-MM-DD/run_id=<run_id>/system_regions.json` | `pl_ingest_gbfs_reference` |
 | `trips` | `Files/bronze/trips/month=YYYYMM/` (the CSVs from the zip) | `pl_ingest_trips_month` |
+| trips staging | `Files/bronze/_staging/trips/month=YYYYMM/<YYYYMM>-citibike-tripdata.zip` (the zip as downloaded; ADR-027) | `pl_ingest_trips_month` |
 | seed | `Files/seed/wmo_weather_codes.csv` | uploaded once from `seed/` in this repo |
 | checkpoints | `Files/_checkpoints/<source_id>/` | `nb_bronze_load_json` |
 
-`ingest_date` is the UTC date of the run. `run_id` is the pipeline run id (`@pipeline().RunId`), or `manual-<yyyyMMddHHmmss>` for a hand run. A trip month folder is the only landing path a pipeline may delete, and only its own month, just before re-copying it.
+`ingest_date` is the UTC date of the run. `run_id` is the pipeline run id (`@pipeline().RunId`), or `manual-<yyyyMMddHHmmss>` for a hand run. A trip month folder is the only landing path a pipeline may delete, and only its own month, just before re-copying it. The staged zip is never deleted: a rerun overwrites the same file name.
 
 ---
 
@@ -34,7 +35,7 @@ Type notation: Spark types for lakehouse tables, T-SQL types for the warehouse, 
 | `latitude` | double | yes | parsed from payload |
 | `longitude` | double | yes | |
 | `utc_offset_seconds` | int | yes | must be 0 (requests use `timezone=GMT`) |
-| `_source_file` | string | no | full OneLake path |
+| `_source_file` | string | no | full OneLake path as Spark reports it (`_metadata.file_path`): `abfss://<workspace id>@onelake.dfs.fabric.microsoft.com/<lakehouse id>/Files/...`, with ids, not names (seen in T029) |
 | `_ingest_date` | date | no | from the folder name |
 | `_run_id` | string | no | from the folder name |
 | `_ingest_ts` | timestamp | no | when bronze loaded it (UTC) |
@@ -93,6 +94,8 @@ Reload rule: `replaceWhere trip_month = '<month>'`.
 **Upsert rule (ADR-018):** match on `hour_utc`. Update when the incoming priority is lower, or the same priority and newer `generated_at_utc`. Archive rows whose measured values are all `null` are dropped before the merge, never merged.
 **Checks:** `hour_utc` unique (error); `temperature_c` between -40 and 50 when present (error → quarantine); `precipitation_mm >= 0` (error → quarantine); no gap of more than 2 hours inside the archive range (warn).
 
+Decided and built in T035 (Dec 4, 2026), where the rule above is silent. `nb_silver_weather_hourly` reads only the `bronze_weather` rows whose `_ingest_ts` is later than the newest `generated_at_utc` already in the table, so the table is its own watermark and no state is kept anywhere else (bronze stamps every file of one load with the same `_ingest_ts`, and the notebook reads everything past the watermark in one go). A file that adds nothing is read again next run, which writes nothing. The three row rules (`hour_present`, error, 0%; `temperature_in_range` and `precipitation_not_negative`, error, `dq_max_reject_pct`) run on every candidate hour before the best row per hour is chosen, so a bad value in one file does not hide a good value for the same hour in another. A bad row goes to `quarantine_weather` once: a row already there for the same `_source_file` and `hour_utc` is not written again. The best row per hour is the lowest `source_priority`, then the newest `generated_at_utc`, then the larger `_source_file`, so the choice is the same on every run. `hour_unique` (error, 0%) and the gap rule (`archive_gap_at_most_2h`, warn: more than 2 missing hours between two archive rows) are checked over the whole table after the MERGE. Rows written are `numTargetRowsInserted` + `numTargetRowsUpdated` from the MERGE's Delta history.
+
 ### `region`
 **Grain:** one row per region. **Key:** `region_id`. Rebuilt from the newest snapshot each run.
 
@@ -117,13 +120,13 @@ Reload rule: `replaceWhere trip_month = '<month>'`.
 | `latitude` | double | no | rounded to 6 decimals |
 | `longitude` | double | no | rounded to 6 decimals |
 | `attr_hash` | string | no | `sha2` over the six tracked attributes, nulls as empty strings, joined with a separator |
-| `valid_from_utc` | timestamp | no | snapshot `last_updated` |
+| `valid_from_utc` | timestamp | no | `1900-01-01 00:00:00` for a station's first version (ADR-028); snapshot `last_updated` for every later version |
 | `valid_to_utc` | timestamp | no | `9999-12-31 00:00:00` while current |
 | `is_current` | boolean | no | |
 | `_source_file` | string | no | file that opened the version |
 | `_updated_ts` | timestamp | no | |
 
-**Rules (ADR-011):** new station → insert a version; changed hash → close the current version at the new snapshot time and insert a version; station missing from a snapshot → close it; re-processing a snapshot already applied changes nothing; snapshots are applied oldest first.
+**Rules (ADR-011, ADR-028):** new station (no earlier version of that `station_id`) → insert a version valid from `1900-01-01 00:00:00`; changed hash → close the current version at the new snapshot time and insert a version; station missing from a snapshot → close it; re-processing a snapshot already applied changes nothing; snapshots are applied oldest first.
 **Checks:** one current row per `station_id` (error); no overlapping validity windows per `station_id` (error); `valid_from_utc < valid_to_utc` (error).
 
 ### `trips`
@@ -184,7 +187,7 @@ Reload rule: `replaceWhere trip_month = '<month>'`.
 The Eventhouse table `station_status` exposed through OneLake availability (ADR-019). Same columns as §4 below.
 
 ### Quarantine tables
-`quarantine_trips` and `quarantine_weather`: the columns of the row as it arrived (strings), plus `dq_rule` (string), `dq_reason` (string), `_run_id` (string), `_quarantined_ts` (timestamp). Append only.
+`quarantine_trips` and `quarantine_weather`: the columns of the row as it arrived (strings), plus `dq_rule` (string), `dq_reason` (string), `_run_id` (string), `_quarantined_ts` (timestamp). Append only. Written by `write_quarantine` in `nb_lib_common` (T032): structs, arrays and maps arrive as JSON text; `_run_id` is the run that quarantined the row, so an arriving `_run_id` (the bronze lineage column on trips) is kept as `_source_run_id`; a run with no bad rows writes nothing; `mergeSchema` is on, so a new source column does not fail the run. `dq_rule` is the first error rule in the notebook's list that the row fails.
 
 ---
 
@@ -198,8 +201,10 @@ The Eventhouse table `station_status` exposed through OneLake availability (ADR-
 | `payload` | dynamic |
 | `ingest_time` | datetime (`ingestion_time()` at the update policy) |
 
+The Eventstream writes each event whole into `payload` through the JSON mapping `station_status_raw_json` (`$` → `payload`); `ingest_time` stays empty here and the update policy stamps the typed row with `ingestion_time()` (T045). The Eventstream's data connection `dc_es_station_status` uses that mapping (T046); with streaming ingestion, `ingestion_time()` filled `ingest_time` on every typed row (0 empty in the first 17,633).
+
 ### `station_status`
-**Grain:** one row per station per poll. Retention 30 days; caching 7 days. Filled by the update policy `fn_parse_station_status()` from `station_status_raw` (with `mv-expand` when one event carries the whole station array).
+**Grain:** one row per station per poll. Retention 30 days; caching 7 days. Filled by the update policy `fn_parse_station_status()` from `station_status_raw` (no `mv-expand`: one event is one station, as T013 found). The update policy is not transactional: Kusto refuses `ingestion_time()` in a transactional update policy on a table that takes streaming ingestion, which an Eventhouse table does by default (T045, Dec 2, 2026). Flags arrive as `0/1`; the function also accepts `true/false`.
 
 | Column | Type |
 |---|---|
@@ -217,7 +222,8 @@ The Eventhouse table `station_status` exposed through OneLake availability (ADR-
 | `ingest_time` | datetime |
 
 ### Other KQL objects
-- `mv_station_status_latest`: materialized view, `arg_max(poll_time, *) by station_id`.
+- `mv_station_status_latest`: materialized view, `arg_max(poll_time, *) by station_id`, folder `stream`. Built in T047 (Dec 2, 2026) with `backfill = true` from `kql/002_mv_station_status_latest.kql`; it returned 2,519 rows for 2,519 distinct stations, the same count as `station_status`. Fabric writes it to `DatabaseSchema.kql` without the backfill flag, which only matters at creation.
+- `kqs_citibike`: KQL queryset on `kqldb_citibike` with six saved tabs (T047): `q1_empty_now`, `q2_bikes_citywide_5m` (tumbling), `q3_station_min_15m_sliding` (sliding), `q4_stale_stations`, `q5_top10_empty_today`, `q6_polls_per_minute`. A readable copy is `kql/003_queryset_kqs_citibike.kql`. In the latest state the station feed gives uninstalled stations a `last_reported` of `1970-01-02` (Unix 86400), so they sit at the top of the stale list; T048 or the dashboard filters on `is_installed` where that matters.
 - `fn_stations_empty_now()`: stations with zero bikes, renting, in the latest state, with names from the shortcut to silver.
 - `fn_rush_hour_empty_15m()`: stations whose last 15 one-minute samples all had zero bikes, between 07:00–10:00 or 16:00–19:00 New York time on weekdays. This is what Activator watches.
 - `station_scd2_sc`: OneLake shortcut to `lh_silver.station_scd2` with query acceleration (T048).
@@ -225,6 +231,8 @@ The Eventhouse table `station_status` exposed through OneLake availability (ADR-
 ---
 
 ## 5. Warehouse `wh_gold`
+
+The DDL of T054 creates every table in this section. Version 1.0 loads all of them except the three marked *version 1.1* below, which stay empty until then (ADR-029).
 
 Types follow the Fabric Warehouse rules: `varchar` (no `nvarchar`), `datetime2(6)` (no `datetime`), `int`/`smallint`/`bigint`, `bit`, `decimal`, `float`, `date`. Primary keys are declared `NOT ENFORCED` and are checked by `dq.usp_run_checks`. T054 checks the type list against the Microsoft page before the DDL runs.
 
@@ -234,29 +242,33 @@ Types follow the Fabric Warehouse rules: `varchar` (no `nvarchar`), `datetime2(6
 - **`ctl.run_log`**: one row per pipeline step. `run_id varchar(64)`, `parent_run_id varchar(64)`, `pipeline_name varchar(100)`, `step_name varchar(100)`, `environment varchar(10)`, `status varchar(20)` (`started`, `succeeded`, `failed`), `rows_read bigint`, `rows_written bigint`, `rows_rejected bigint`, `started_at_utc datetime2(6)`, `ended_at_utc datetime2(6)`, `error_message varchar(4000)`, `details_json varchar(8000)`.
 - **`ctl.dq_result`**: one row per rule per run. `run_id varchar(64)`, `layer varchar(10)`, `table_name varchar(100)`, `rule_name varchar(100)`, `severity varchar(10)` (`error`, `warn`), `rows_checked bigint`, `rows_failed bigint`, `fail_pct decimal(9,4)`, `threshold_pct decimal(9,4)`, `passed bit`, `checked_at_utc datetime2(6)`.
 
+Decided and built in T020 (Nov 3, 2026), where the list above is silent: primary keys, NOT ENFORCED, on `ctl.source_config(source_id)` and `ctl.watermark(source_id)` only (`run_log` and `dq_result` are append-only logs with no key). NOT NULL on `source_config` (`source_id`, `source_kind`, `load_pattern`, `is_enabled`), `watermark` (`source_id`, `watermark_value`, `updated_at_utc`), `run_log` (`run_id`, `pipeline_name`, `step_name`, `environment`, `status`, `started_at_utc`) and `dq_result` (`run_id`, `layer`, `table_name`, `rule_name`, `severity`, `passed`, `checked_at_utc`); every other column is nullable. Seeded rows are in `sql/ctl/002_usp_seed_config.sql`: `landing_folder` carries the `Files/` prefix as in section 1, `relative_url` is the suffix against the variable named in `base_url_variable`, and `weather_forecast` is `incremental` (not `snapshot`) so that a lookup on `load_pattern = 'snapshot'` returns only the two GBFS feeds.
+
+Decided and built in T021 (Nov 3, 2026), where the list above is silent: each procedure is its own file in `sql/ctl/` (`003` to `007`). `usp_run_start` accepts only `dev`, `test` or `prod` as environment and stores an empty `parent_run_id` as NULL. `usp_run_end` closes the newest still-open row for the run id and step name, fails with 50023 when there is none, and on a failed step moves non-JSON details into `error_message`; counts are read from `$.rows_read`, `$.rows_written` and `$.rows_rejected`, and the JSON has to fit in 8,000 characters. `usp_watermark_set` inserts or updates in one transaction, refuses a source that is not in `ctl.source_config`, accepts an ISO date or `YYYYMM`, and overwrites even with an older value. `usp_weather_windows` returns `start_date` and `end_date` as text `YYYY-MM-DD`; `usp_month_list` returns one column, `trip_month`, as `YYYYMM` text. Both lists are built from a numbers list (no recursive CTE) and refuse ranges over 1,000 months. Error numbers 50010 to 50052 are listed in the file headers. Because a Warehouse UPDATE conflicts with any other UPDATE on the same table (error 24556), the pipeline activities that call `usp_run_end` and `usp_watermark_set` retry.
+
 ### Schema `dim`
 - **`dim.date`**: grain one row per calendar date, 2026-01-01 to 2027-12-31. `date_key int` (yyyymmdd), `date date`, `year smallint`, `quarter smallint`, `month smallint`, `month_name varchar(10)`, `day_of_month smallint`, `day_of_week smallint` (1 = Monday), `day_name varchar(10)`, `iso_week smallint`, `is_weekend bit`, `month_start date`.
-- **`dim.weather_code`**: grain one row per WMO code. `weather_code int`, `description varchar(100)`, `category varchar(30)` (`clear`, `cloudy`, `fog`, `drizzle`, `rain`, `snow`, `thunderstorm`). Loaded by Dataflow Gen2 `df_weather_codes`.
-- **`dim.weather_hour`**: grain one row per UTC hour. All columns of silver `weather_hourly` except lineage, plus `date_key_local int`, `hour_of_day_local smallint`, `is_wet_hour bit` (`precipitation_mm >= 0.2`).
+- **`dim.weather_code`**: grain one row per WMO code. `weather_code int`, `description varchar(100)`, `category varchar(30)` (`clear`, `cloudy`, `fog`, `drizzle`, `rain`, `snow`, `thunderstorm`). Loaded by Dataflow Gen2 `df_weather_codes`. *Version 1.1 (T056).*
+- **`dim.weather_hour`**: grain one row per UTC hour. All columns of silver `weather_hourly` except lineage, plus `date_key_local int`, `hour_of_day_local smallint`, `is_wet_hour bit` (`precipitation_mm >= 0.2`). Built in T058 (Dec 4, 2026): `gold.usp_load_dim_weather_hour` loads the half-open window `@from_utc <= hour_utc < @to_utc` from `lh_silver.dbo.weather_hourly`; the two local columns come from silver's `hour_local`; an hour with no precipitation value is not wet.
 - **`dim.region`**: `region_id varchar(20)`, `region_name varchar(100)`. Includes the unknown member `('-1', 'Unknown')`.
 - **`dim.station`**: grain one row per station version. All columns of silver `station_scd2` except `attr_hash` and lineage. Includes the unknown member `station_version_key = -1`.
 
 ### Schema `fact`
 - **`fact.trip`**: grain one row per ride. `ride_id varchar(40)`, `trip_date_key int` (local date), `start_hour_utc datetime2(6)`, `start_hour_local smallint`, `start_station_version_key bigint`, `end_station_version_key bigint`, `start_region_id varchar(20)`, `rideable_type varchar(20)`, `member_type varchar(10)`, `duration_sec int`, `is_round_trip bit`, `has_end_station bit`, `started_at_utc datetime2(6)`, `ended_at_utc datetime2(6)`, `trip_month char(6)`, `load_run_id varchar(64)`. Station keys are looked up "as of" `started_at_utc` against the SCD2 validity window, by short name; no match gives `-1`.
-- **`fact.station_hour`**: grain one row per station per UTC hour. `station_id varchar(64)`, `station_version_key bigint` (as of the hour), `region_id varchar(20)`, `hour_utc datetime2(6)`, `date_key_local int`, `hour_of_day_local smallint`, `is_weekday bit`, `samples int`, `avg_bikes_available decimal(9,2)`, `min_bikes_available int`, `avg_docks_available decimal(9,2)`, `minutes_empty int`, `minutes_full int`, `minutes_not_renting int`, `load_run_id varchar(64)`.
+- **`fact.station_hour`** (*version 1.1, T060; its silver source `station_status_hourly` and the shortcut `kql_station_status` in §3 wait with it*): grain one row per station per UTC hour. `station_id varchar(64)`, `station_version_key bigint` (as of the hour), `region_id varchar(20)`, `hour_utc datetime2(6)`, `date_key_local int`, `hour_of_day_local smallint`, `is_weekday bit`, `samples int`, `avg_bikes_available decimal(9,2)`, `min_bikes_available int`, `avg_docks_available decimal(9,2)`, `minutes_empty int`, `minutes_full int`, `minutes_not_renting int`, `load_run_id varchar(64)`.
 
 ### Schema `rpt` (views for people and the report)
-- `rpt.v_trip_daily_weather`: one row per local date: trips, member trips, casual trips, average duration in minutes, average temperature, total precipitation, wet hours.
-- `rpt.v_station_rush_empty`: one row per station: weekday rush-hour minutes empty over the last 14 days of data, rank within region.
-- `rpt.v_pipeline_health`: one row per run: duration, status, rows, failed checks.
+- `rpt.v_trip_daily_weather` (pass C, T059): one row per local date: trips, member trips, casual trips, average duration in minutes, average temperature, total precipitation, wet hours.
+- `rpt.v_station_rush_empty` (*version 1.1, T060*): one row per station: weekday rush-hour minutes empty over the last 14 days of data, rank within region.
+- `rpt.v_pipeline_health` (pass B, T061): one row per run: duration, status, rows, failed checks.
 
 ### Schema `dq`
-- `dq.usp_run_checks @run_id, @scope`: runs the gold checks (row reconciliation with silver per month, key uniqueness, orphan keys, unknown-member share), writes `ctl.dq_result`, raises an error when an error-severity check fails.
+- `dq.usp_run_checks @run_id, @scope`: runs the gold checks (row reconciliation with silver per month, key uniqueness, orphan keys, unknown-member share), writes `ctl.dq_result`, raises an error when an error-severity check fails. The `daily` scope starts in pass B with the weather checks (T062); the `monthly` scope and the station checks are added in pass C (T065); the station-hour checks in version 1.1 (T060).
 
 ### Schema `sec`
 - `sec.user_region`: `user_principal_name varchar(256)`, `region_id varchar(20)`.
 - `sec.fn_region_predicate(@region_id)`: inline table function; Bharat's account sees everything, others see their mapped regions.
-- Security policy `sec.rls_region` on `fact.trip` (`start_region_id`) and `fact.station_hour` (`region_id`).
+- Security policy `sec.rls_region` on `fact.trip` (`start_region_id`) and `fact.station_hour` (`region_id`). Version 1.0 puts it on `fact.trip` (T072); `fact.station_hour` joins the policy when it is loaded (T060, version 1.1).
 
 ### Procedures (schema `gold` for loads, `ctl` for logging)
-`ctl.usp_run_start`, `ctl.usp_run_end`, `ctl.usp_watermark_set`, `ctl.usp_seed_config`; `gold.usp_load_dim_date`, `gold.usp_load_dim_region`, `gold.usp_load_dim_station`, `gold.usp_load_dim_weather_hour @from_utc, @to_utc`, `gold.usp_load_fact_trip @trip_month`, `gold.usp_load_fact_station_hour @from_utc, @to_utc`. Each load deletes its window and inserts it inside one transaction (ADR-017).
+`ctl.usp_run_start`, `ctl.usp_run_end`, `ctl.usp_watermark_set`, `ctl.usp_seed_config`; `gold.usp_load_dim_date`, `gold.usp_load_dim_region`, `gold.usp_load_dim_station`, `gold.usp_load_dim_weather_hour @from_utc, @to_utc`, `gold.usp_load_fact_trip @trip_month`, `gold.usp_load_fact_station_hour @from_utc, @to_utc` (*version 1.1*). Each load deletes its window and inserts it inside one transaction (ADR-017).
