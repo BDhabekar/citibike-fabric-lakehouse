@@ -1,0 +1,205 @@
+table weather_hour
+	lineageTag: 6380e1f6-ed03-4e90-b1e4-b30cd3216f9d
+	sourceLineageTag: [dim].[weather_hour]
+
+	column hour_utc
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: e2822a16-f226-49dd-9e26-7a1ed27d67c4
+		sourceLineageTag: hour_utc
+		summarizeBy: none
+		sourceColumn: hour_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column hour_local
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: fc147a76-ff0d-4976-b91b-eff57e2ac490
+		sourceLineageTag: hour_local
+		summarizeBy: none
+		sourceColumn: hour_local
+
+		annotation SummarizationSetBy = Automatic
+
+	column temperature_c
+		dataType: double
+		sourceProviderType: float
+		lineageTag: 424e35f1-cf78-4027-8bc0-e0a093226cde
+		sourceLineageTag: temperature_c
+		summarizeBy: sum
+		sourceColumn: temperature_c
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column apparent_temperature_c
+		dataType: double
+		sourceProviderType: float
+		lineageTag: 0392aa50-ae6c-4b90-8d0e-503172af8465
+		sourceLineageTag: apparent_temperature_c
+		summarizeBy: sum
+		sourceColumn: apparent_temperature_c
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column relative_humidity_pct
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 56bf8255-8793-456f-8c1a-10812f6513f1
+		sourceLineageTag: relative_humidity_pct
+		summarizeBy: sum
+		sourceColumn: relative_humidity_pct
+
+		annotation SummarizationSetBy = Automatic
+
+	column precipitation_mm
+		dataType: double
+		sourceProviderType: float
+		lineageTag: 3eb9f0ac-38e3-49a6-bbc1-cd975b198d65
+		sourceLineageTag: precipitation_mm
+		summarizeBy: sum
+		sourceColumn: precipitation_mm
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column rain_mm
+		dataType: double
+		sourceProviderType: float
+		lineageTag: 6baa4ba8-1437-4a0a-8cfc-58ffe25d8112
+		sourceLineageTag: rain_mm
+		summarizeBy: sum
+		sourceColumn: rain_mm
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column snowfall_cm
+		dataType: double
+		sourceProviderType: float
+		lineageTag: ba0b0e12-c4ed-47c7-9d57-304a11de7502
+		sourceLineageTag: snowfall_cm
+		summarizeBy: sum
+		sourceColumn: snowfall_cm
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column cloud_cover_pct
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: cbb3f009-c397-42dc-883b-75e4f4f28df9
+		sourceLineageTag: cloud_cover_pct
+		summarizeBy: sum
+		sourceColumn: cloud_cover_pct
+
+		annotation SummarizationSetBy = Automatic
+
+	column wind_speed_kmh
+		dataType: double
+		sourceProviderType: float
+		lineageTag: 0ae22bca-ae87-4a77-8ea4-da3ac6ba55b3
+		sourceLineageTag: wind_speed_kmh
+		summarizeBy: sum
+		sourceColumn: wind_speed_kmh
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column weather_code
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: dfa8da73-4d7d-42bf-90d8-33505301bf50
+		sourceLineageTag: weather_code
+		summarizeBy: sum
+		sourceColumn: weather_code
+
+		annotation SummarizationSetBy = Automatic
+
+	column data_kind
+		dataType: string
+		sourceProviderType: varchar(10)
+		lineageTag: 583ae97f-077e-4479-9f77-781499517751
+		sourceLineageTag: data_kind
+		summarizeBy: none
+		sourceColumn: data_kind
+
+		annotation SummarizationSetBy = Automatic
+
+	column source_priority
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 85559734-94b5-484c-be8f-fb51113fa92d
+		sourceLineageTag: source_priority
+		summarizeBy: sum
+		sourceColumn: source_priority
+
+		annotation SummarizationSetBy = Automatic
+
+	column generated_at_utc
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: 3a6c67ac-ca71-46c9-af01-5a2d6d3886db
+		sourceLineageTag: generated_at_utc
+		summarizeBy: none
+		sourceColumn: generated_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_key_local
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 2734280e-dcab-4e49-9c9a-959488b7d6e1
+		sourceLineageTag: date_key_local
+		summarizeBy: sum
+		sourceColumn: date_key_local
+
+		annotation SummarizationSetBy = Automatic
+
+	column hour_of_day_local
+		dataType: int64
+		formatString: 0
+		sourceProviderType: smallint
+		lineageTag: 833a404f-6b09-42f8-aff9-247b9f55e6ff
+		sourceLineageTag: hour_of_day_local
+		summarizeBy: sum
+		sourceColumn: hour_of_day_local
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_wet_hour
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: 08f0e646-1771-46bd-820e-c4ebdf620c47
+		sourceLineageTag: is_wet_hour
+		summarizeBy: none
+		sourceColumn: is_wet_hour
+
+		annotation SummarizationSetBy = Automatic
+
+	partition weather_hour = entity
+		mode: directLake
+		source
+			entityName: weather_hour
+			schemaName: dim
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

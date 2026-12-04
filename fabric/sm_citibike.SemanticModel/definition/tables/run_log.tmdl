@@ -1,0 +1,148 @@
+table run_log
+	lineageTag: dd118436-cf6d-478e-a275-fb1a8190b177
+	sourceLineageTag: [ctl].[run_log]
+
+	column run_id
+		dataType: string
+		sourceProviderType: varchar(64)
+		lineageTag: 5c651954-9ca4-42ae-8457-b2b741083743
+		sourceLineageTag: run_id
+		summarizeBy: none
+		sourceColumn: run_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column parent_run_id
+		dataType: string
+		sourceProviderType: varchar(64)
+		lineageTag: ecec286f-4d3e-4dcb-985d-de191cfc843a
+		sourceLineageTag: parent_run_id
+		summarizeBy: none
+		sourceColumn: parent_run_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column pipeline_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: 6f763c6b-0e6c-47db-a8b9-3a6482a13f80
+		sourceLineageTag: pipeline_name
+		summarizeBy: none
+		sourceColumn: pipeline_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column step_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: bd4078e4-e6dd-4c2d-91c1-9dd2944f814c
+		sourceLineageTag: step_name
+		summarizeBy: none
+		sourceColumn: step_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column environment
+		dataType: string
+		sourceProviderType: varchar(10)
+		lineageTag: 67030928-cda6-48d2-92f2-752b6da5d7e0
+		sourceLineageTag: environment
+		summarizeBy: none
+		sourceColumn: environment
+
+		annotation SummarizationSetBy = Automatic
+
+	column status
+		dataType: string
+		sourceProviderType: varchar(20)
+		lineageTag: ed357e5b-3428-4197-9cc8-252e046c1661
+		sourceLineageTag: status
+		summarizeBy: none
+		sourceColumn: status
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_read
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 8af1d2b2-0ac0-4f13-bb93-e540c3cdefea
+		sourceLineageTag: rows_read
+		summarizeBy: sum
+		sourceColumn: rows_read
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_written
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 6ae85928-b4fc-4006-958a-f94b41448e50
+		sourceLineageTag: rows_written
+		summarizeBy: sum
+		sourceColumn: rows_written
+
+		annotation SummarizationSetBy = Automatic
+
+	column rows_rejected
+		dataType: int64
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 33cb18c7-3618-4046-a834-dcfadcab76d7
+		sourceLineageTag: rows_rejected
+		summarizeBy: sum
+		sourceColumn: rows_rejected
+
+		annotation SummarizationSetBy = Automatic
+
+	column started_at_utc
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: 5a9b0d3f-4cd9-4317-b0a2-0c1b8dec3440
+		sourceLineageTag: started_at_utc
+		summarizeBy: none
+		sourceColumn: started_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column ended_at_utc
+		dataType: dateTime
+		formatString: General Date
+		sourceProviderType: datetime2
+		lineageTag: 796cc6f9-8b08-409e-8eda-6d3fcb176470
+		sourceLineageTag: ended_at_utc
+		summarizeBy: none
+		sourceColumn: ended_at_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column error_message
+		dataType: string
+		sourceProviderType: varchar(4000)
+		lineageTag: a4a78ec2-6840-401e-95b7-7e7bfa805a91
+		sourceLineageTag: error_message
+		summarizeBy: none
+		sourceColumn: error_message
+
+		annotation SummarizationSetBy = Automatic
+
+	column details_json
+		dataType: string
+		sourceProviderType: varchar(8000)
+		lineageTag: 32eea7c0-c2b4-42b5-a024-83a17f3296a3
+		sourceLineageTag: details_json
+		summarizeBy: none
+		sourceColumn: details_json
+
+		annotation SummarizationSetBy = Automatic
+
+	partition run_log = entity
+		mode: directLake
+		source
+			entityName: run_log
+			schemaName: ctl
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+
