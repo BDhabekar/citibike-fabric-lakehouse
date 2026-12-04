@@ -72,12 +72,12 @@ As an analyst, I want one weather row per UTC hour, preferring measured archive 
 #### T035 · `nb_silver_weather_hourly` with source-priority upsert
 - **Story:** US014
 - **ADO:** #64
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 75 min
 - **Sprint:** 4
 - **Depends on:** T034
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-018, docs/data-contracts.md §3 (weather_hourly)
 **Do**
 1. Read `bronze_weather` rows newer than the silver table's last `_source_file` set (Claude explains the choice: anti-join on `_source_file` against a small processed list, or a `_ingest_ts` watermark).
@@ -87,10 +87,10 @@ As an analyst, I want one weather row per UTC hour, preferring measured archive 
 5. Exit payload with counts and `dq`.
 6. Run, then run again (no change). In version 1.0 only archive rows exist, so the forecast side of the priority rule is proved by the tests in T036; it is seen on real files when T027 lands the forecast (version 1.1).
 **Acceptance**
-- [ ] One row per hour from 2026-04-01 to the last hour the archive returned (the hours up to tomorrow + 1 come with the forecast source in version 1.1).
-- [ ] An archive row is never replaced by a forecast row (Claude's check query returns 0).
-- [ ] Second run reports 0 rows written.
-**Result:** —
+- [x] One row per hour from 2026-04-01 to the last hour the archive returned (the hours up to tomorrow + 1 come with the forecast source in version 1.1).
+- [x] An archive row is never replaced by a forecast row (Claude's check query returns 0).
+- [x] Second run reports 0 rows written.
+**Result:** nb_silver_weather_hourly in dev (workspace commit 3b7cdbb): reads bronze_weather rows with _ingest_ts past the newest generated_at_utc in silver, explodes them with explode_open_meteo_hourly, drops all-null archive hours, checks hour_present, temperature_in_range and precipitation_not_negative on every candidate hour (before the dedup, so a bad value in one file does not hide a good one in another), quarantines to quarantine_weather once per file and hour, keeps the best row per hour (priority, then newest file), MERGEs on hour_utc with the ADR-018 condition, then checks hour_unique (error) and archive_gap_at_most_2h (warn) over the table. Run 1: 14 files, 7,008 hours read, 5,904 inserted, 0 quarantined; run 2: 0 read, 0 written, no new Delta version. weather_hourly holds 2026-04-01 00:00 to 2026-12-02 23:00 UTC, 5,904 rows = 5,904 hours, last hour = last measured archive hour in bronze; 0 archive hours held by a forecast row. nb_lib_common with T034's function pulled into the workspace by Update all (0702a31). UI difference: a notebook job from the Job Scheduler API failed with HTTP 430 TooManyRequestsForCapacity while another Spark session was open on the F4; one session at a time works.
 
 #### T036 · Tests for the weather priority rule
 - **Story:** US014
