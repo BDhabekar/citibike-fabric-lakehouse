@@ -2,7 +2,6 @@ table weather_hour
 	lineageTag: 6380e1f6-ed03-4e90-b1e4-b30cd3216f9d
 	sourceLineageTag: [dim].[weather_hour]
 
-	/// Hour start, UTC.
 	/// Average air temperature over the hours in context, in °C.
 	measure 'Avg temperature' = AVERAGE(weather_hour[temperature_c])
 		formatString: 0.0 "°C"
@@ -11,6 +10,12 @@ table weather_hour
 	measure 'Wet hours' = COALESCE(CALCULATE(COUNTROWS(weather_hour), weather_hour[is_wet_hour] = TRUE()), 0)
 		formatString: #,0
 
+	/// Hours of weather in context (rows of dim.weather_hour); blank on days with no weather loaded, which keeps such days off a chart axis.
+	measure 'Weather hours' = COUNTROWS(weather_hour)
+		formatString: #,0
+		displayFolder: Weather
+
+	/// Hour start, UTC.
 	column hour_utc
 		dataType: dateTime
 		formatString: yyyy-mm-dd hh:nn

@@ -6,6 +6,111 @@ table run_log
 	measure 'Run success rate' = DIVIDE(COUNTROWS(FILTER(VALUES(run_log[run_id]), CALCULATE(COUNTROWS(run_log), run_log[status] <> "succeeded") = 0)), DISTINCTCOUNT(run_log[run_id]))
 		formatString: 0.0%
 
+	/// Runs (run_id) that started in the NY-time dates in context with every logged step succeeded; status as in rpt.v_pipeline_health.
+	measure 'Runs succeeded' =
+			VAR _firstDay = MIN('date'[date])
+			VAR _lastDay = MAX('date'[date]) + 1
+			VAR _fromY = YEAR(_firstDay)
+			VAR _fromMar1 = DATE(_fromY, 3, 1)
+			VAR _fromNov1 = DATE(_fromY, 11, 1)
+			VAR _fromDstStart = _fromMar1 + MOD(7 - WEEKDAY(_fromMar1, 2), 7) + 7
+			VAR _fromDstEnd = _fromNov1 + MOD(7 - WEEKDAY(_fromNov1, 2), 7)
+			VAR _fromUtc = _firstDay + IF(_firstDay > _fromDstStart && _firstDay <= _fromDstEnd, 4, 5) / 24
+			VAR _toY = YEAR(_lastDay)
+			VAR _toMar1 = DATE(_toY, 3, 1)
+			VAR _toNov1 = DATE(_toY, 11, 1)
+			VAR _toDstStart = _toMar1 + MOD(7 - WEEKDAY(_toMar1, 2), 7) + 7
+			VAR _toDstEnd = _toNov1 + MOD(7 - WEEKDAY(_toNov1, 2), 7)
+			VAR _toUtc = _lastDay + IF(_lastDay > _toDstStart && _lastDay <= _toDstEnd, 4, 5) / 24
+			VAR _runs =
+			    ADDCOLUMNS(
+			        VALUES(run_log[run_id]),
+			        "@start", CALCULATE(MIN(run_log[started_at_utc])),
+			        "@failed", CALCULATE(COUNTROWS(run_log), run_log[status] = "failed"),
+			        "@open", CALCULATE(COUNTROWS(run_log), run_log[status] = "started")
+			    )
+			RETURN
+			    COUNTROWS(FILTER(_runs, [@start] >= _fromUtc && [@start] < _toUtc && ISBLANK([@failed]) && ISBLANK([@open])))
+		formatString: #,0
+		displayFolder: Pipeline health
+
+	/// Runs that started in the NY-time dates in context with at least one failed step.
+	measure 'Runs failed' =
+			VAR _firstDay = MIN('date'[date])
+			VAR _lastDay = MAX('date'[date]) + 1
+			VAR _fromY = YEAR(_firstDay)
+			VAR _fromMar1 = DATE(_fromY, 3, 1)
+			VAR _fromNov1 = DATE(_fromY, 11, 1)
+			VAR _fromDstStart = _fromMar1 + MOD(7 - WEEKDAY(_fromMar1, 2), 7) + 7
+			VAR _fromDstEnd = _fromNov1 + MOD(7 - WEEKDAY(_fromNov1, 2), 7)
+			VAR _fromUtc = _firstDay + IF(_firstDay > _fromDstStart && _firstDay <= _fromDstEnd, 4, 5) / 24
+			VAR _toY = YEAR(_lastDay)
+			VAR _toMar1 = DATE(_toY, 3, 1)
+			VAR _toNov1 = DATE(_toY, 11, 1)
+			VAR _toDstStart = _toMar1 + MOD(7 - WEEKDAY(_toMar1, 2), 7) + 7
+			VAR _toDstEnd = _toNov1 + MOD(7 - WEEKDAY(_toNov1, 2), 7)
+			VAR _toUtc = _lastDay + IF(_lastDay > _toDstStart && _lastDay <= _toDstEnd, 4, 5) / 24
+			VAR _runs =
+			    ADDCOLUMNS(
+			        VALUES(run_log[run_id]),
+			        "@start", CALCULATE(MIN(run_log[started_at_utc])),
+			        "@failed", CALCULATE(COUNTROWS(run_log), run_log[status] = "failed"),
+			        "@open", CALCULATE(COUNTROWS(run_log), run_log[status] = "started")
+			    )
+			RETURN
+			    COUNTROWS(FILTER(_runs, [@start] >= _fromUtc && [@start] < _toUtc && NOT ISBLANK([@failed])))
+		formatString: #,0
+		displayFolder: Pipeline health
+
+	/// Runs that started in the NY-time dates in context with no failed step and a step still open (running, or ended without ctl.usp_run_end).
+	measure 'Runs open' =
+			VAR _firstDay = MIN('date'[date])
+			VAR _lastDay = MAX('date'[date]) + 1
+			VAR _fromY = YEAR(_firstDay)
+			VAR _fromMar1 = DATE(_fromY, 3, 1)
+			VAR _fromNov1 = DATE(_fromY, 11, 1)
+			VAR _fromDstStart = _fromMar1 + MOD(7 - WEEKDAY(_fromMar1, 2), 7) + 7
+			VAR _fromDstEnd = _fromNov1 + MOD(7 - WEEKDAY(_fromNov1, 2), 7)
+			VAR _fromUtc = _firstDay + IF(_firstDay > _fromDstStart && _firstDay <= _fromDstEnd, 4, 5) / 24
+			VAR _toY = YEAR(_lastDay)
+			VAR _toMar1 = DATE(_toY, 3, 1)
+			VAR _toNov1 = DATE(_toY, 11, 1)
+			VAR _toDstStart = _toMar1 + MOD(7 - WEEKDAY(_toMar1, 2), 7) + 7
+			VAR _toDstEnd = _toNov1 + MOD(7 - WEEKDAY(_toNov1, 2), 7)
+			VAR _toUtc = _lastDay + IF(_lastDay > _toDstStart && _lastDay <= _toDstEnd, 4, 5) / 24
+			VAR _runs =
+			    ADDCOLUMNS(
+			        VALUES(run_log[run_id]),
+			        "@start", CALCULATE(MIN(run_log[started_at_utc])),
+			        "@failed", CALCULATE(COUNTROWS(run_log), run_log[status] = "failed"),
+			        "@open", CALCULATE(COUNTROWS(run_log), run_log[status] = "started")
+			    )
+			RETURN
+			    COUNTROWS(FILTER(_runs, [@start] >= _fromUtc && [@start] < _toUtc && ISBLANK([@failed]) && NOT ISBLANK([@open])))
+		formatString: #,0
+		displayFolder: Pipeline health
+
+	/// End of the newest run whose steps all succeeded, in NY time, with its pipeline name.
+	measure 'Last successful run' =
+			VAR _runs =
+			    ADDCOLUMNS(
+			        FILTER(VALUES(run_log[run_id]), CALCULATE(COUNTROWS(run_log), run_log[status] <> "succeeded") = 0),
+			        "@end", CALCULATE(MAX(run_log[ended_at_utc])),
+			        "@pipeline", CALCULATE(MIN(run_log[pipeline_name]))
+			    )
+			VAR _last = TOPN(1, _runs, [@end], DESC)
+			VAR _end = MAXX(_last, [@end])
+			VAR _pipeline = MAXX(_last, [@pipeline])
+			VAR _endY = YEAR(_end)
+			VAR _endMar1 = DATE(_endY, 3, 1)
+			VAR _endNov1 = DATE(_endY, 11, 1)
+			VAR _endDstStart = _endMar1 + MOD(7 - WEEKDAY(_endMar1, 2), 7) + 7 + 7 / 24
+			VAR _endDstEnd = _endNov1 + MOD(7 - WEEKDAY(_endNov1, 2), 7) + 6 / 24
+			VAR _endNy = _end - IF(_end >= _endDstStart && _end < _endDstEnd, 4, 5) / 24
+			RETURN
+			    IF(ISBLANK(_end), BLANK(), FORMAT(_endNy, "yyyy-mm-dd hh:nn") & " NY time, " & _pipeline)
+		displayFolder: Pipeline health
+
 	column run_id
 		dataType: string
 		sourceProviderType: varchar(64)

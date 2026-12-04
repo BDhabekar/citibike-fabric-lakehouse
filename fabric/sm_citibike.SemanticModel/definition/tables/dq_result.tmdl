@@ -6,6 +6,19 @@ table dq_result
 	measure 'Failed checks' = COALESCE(CALCULATE(COUNTROWS(dq_result), dq_result[passed] = FALSE()), 0)
 		formatString: #,0
 
+	/// Latest check time in context, converted from UTC to NY time, as text.
+	measure 'Checked at (NY time)' =
+			VAR _t = MAX(dq_result[checked_at_utc])
+			VAR _tY = YEAR(_t)
+			VAR _tMar1 = DATE(_tY, 3, 1)
+			VAR _tNov1 = DATE(_tY, 11, 1)
+			VAR _tDstStart = _tMar1 + MOD(7 - WEEKDAY(_tMar1, 2), 7) + 7 + 7 / 24
+			VAR _tDstEnd = _tNov1 + MOD(7 - WEEKDAY(_tNov1, 2), 7) + 6 / 24
+			VAR _tNy = _t - IF(_t >= _tDstStart && _t < _tDstEnd, 4, 5) / 24
+			RETURN
+			    IF(ISBLANK(_t), BLANK(), FORMAT(_tNy, "yyyy-mm-dd hh:nn"))
+		displayFolder: Pipeline health
+
 	column run_id
 		dataType: string
 		sourceProviderType: varchar(64)
