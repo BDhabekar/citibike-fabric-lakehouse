@@ -75,21 +75,22 @@ As a release manager, I want items promoted dev → test → prod with each stag
 #### T078 · `pl_post_deploy` and a smoke run in test
 - **Story:** US027
 - **ADO:** #138
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 4
 - **Depends on:** T077
 - **DP-700:** 1.2, 1.4
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-014, docs/conventions.md §5
 **Do**
 1. `pl_post_deploy` (built in dev, deployed to test): `sp_seed_config` (with `weather_backfill_start` from the library), `sp_dim_date`, create the bronze folders if missing (a notebook cell), upload check for the seed file (fail with a clear message if absent).
 2. Deploy dev → test again. In test: upload the seed CSV once, run `pl_post_deploy`, then `pl_daily`. (`pl_backfill` for 202604 joins the test run in T080; the `df_weather_codes` refresh joins `pl_post_deploy` in T056, version 1.1.)
 3. `dq.usp_run_checks` passes in test.
+   - Found in T078 (Dec 4, 2026): a deployed pipeline keeps the source stage's warehouse endpoint (ADR-034). `nb_post_deploy` now first rebinds every warehouse activity of its workspace's pipelines by name, and the release runbook runs it by hand once after each deploy, before `pl_post_deploy`.
 **Acceptance**
-- [ ] Test runs end to end from an empty state using only `pl_post_deploy` and `pl_daily`.
-- [ ] Every step that needed a hand action is in `docs/runbooks/release.md` (Claude writes it).
-**Result:** —
+- [x] Test runs end to end from an empty state using only `pl_post_deploy` and `pl_daily`.
+- [x] Every step that needed a hand action is in `docs/runbooks/release.md` (Claude writes it).
+**Result:** pl_post_deploy (folders and seed check, ctl config with weather_backfill_start, dim.date; failure path as pl_daily) and nb_post_deploy in dev (workspace commits dd3ba2f, f0cf30c), deployed to test. Deployed pipelines kept dev's warehouse endpoint (18456 database not found; ADR-034 = A): nb_post_deploy first rebinds every warehouse activity by name (rebind_warehouse_endpoints in nb_lib_common, 13 tests), run by hand after each deploy. Test from empty: rebind 28 activities, pl_post_deploy failed on the missing seed with the fix in ctl.run_log, seed uploaded (770 B), pl_post_deploy a2e05f79 and pl_daily 6f8804e1 green (gold step retried once on endpoint sync lag), 3 checks passed; dev untouched. docs/runbooks/release.md written.
 
 #### T079 · First release to prod: the weather slice, `v0.1.0`
 - **Story:** US027

@@ -9,7 +9,7 @@ Lower snake case, with a type prefix. One name per item in every environment: th
 | `ws-` | workspace (the one exception: kebab case, as Fabric shows workspaces in lists) | `ws-citibike-dev`, `ws-citibike-test`, `ws-citibike-prod` |
 | `lh_` | lakehouse | `lh_bronze`, `lh_silver` |
 | `wh_` | warehouse | `wh_gold` |
-| `nb_` | notebook | `nb_lib_common`, `nb_ingest_weather_forecast`, `nb_bronze_load_json`, `nb_bronze_load_trips`, `nb_silver_weather_hourly`, `nb_silver_region`, `nb_silver_station_scd2`, `nb_silver_trips`, `nb_silver_station_status_hourly`, `nb_ops_table_maintenance` |
+| `nb_` | notebook | `nb_lib_common`, `nb_ingest_weather_forecast`, `nb_bronze_load_json`, `nb_bronze_load_trips`, `nb_silver_weather_hourly`, `nb_silver_region`, `nb_silver_station_scd2`, `nb_silver_trips`, `nb_silver_station_status_hourly`, `nb_ops_table_maintenance`, `nb_post_deploy` |
 | `pl_` | pipeline | `pl_ingest_weather_archive`, `pl_ingest_gbfs_reference`, `pl_ingest_trips_month`, `pl_daily`, `pl_monthly_trips`, `pl_backfill`, `pl_post_deploy` |
 | `df_` | Dataflow Gen2 | `df_weather_codes` |
 | `env_` | environment | `env_citibike` |
