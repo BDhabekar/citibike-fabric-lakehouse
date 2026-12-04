@@ -21,6 +21,9 @@
 --     No temp table is needed.
 --   * fail_pct is rows_failed / rows_checked x 100 (0 when nothing was checked); passed
 --     means fail_pct <= threshold_pct, the same rule as nb_lib_common.apply_rules (T032).
+--   * The silver counts run through sp_executesql (ADR-033, T077): the deployment pipeline
+--     builds wh_gold as a SQL project, and the build rejects a static reference to a
+--     lakehouse table. They land in three variables, and the INSERT uses those.
 --   * The rows are written before the THROW, so a failed run still leaves its evidence in
 --     ctl.dq_result and rpt.v_pipeline_health counts it.
 --   * Errors: 50120 @run_id missing, 50121 unknown scope, 50122 an error check failed; the
@@ -48,6 +51,30 @@ BEGIN
     SELECT @first_hour = MIN(hour_utc), @last_hour = MAX(hour_utc)
       FROM dim.weather_hour;
 
+    -- Silver is counted in one dynamic batch (ADR-033): hours in gold's range, those hours
+    -- missing from gold, and gold hours silver does not have.
+    DECLARE @silver_in_range int, @missing_in_gold int, @extra_in_gold int;
+    DECLARE @silver_counts nvarchar(max) = N'
+        SELECT @silver_in_range = COUNT(*)
+          FROM lh_silver.dbo.weather_hourly AS s
+         WHERE s.hour_utc BETWEEN @first_hour AND @last_hour;
+        SELECT @missing_in_gold = COUNT(*)
+          FROM lh_silver.dbo.weather_hourly AS s
+         WHERE s.hour_utc BETWEEN @first_hour AND @last_hour
+           AND NOT EXISTS (SELECT 1 FROM dim.weather_hour AS g
+                            WHERE g.hour_utc = s.hour_utc);
+        SELECT @extra_in_gold = COUNT(*)
+          FROM dim.weather_hour AS g
+         WHERE NOT EXISTS (SELECT 1 FROM lh_silver.dbo.weather_hourly AS s
+                            WHERE s.hour_utc = g.hour_utc);';
+
+    EXEC sp_executesql @silver_counts,
+         N'@first_hour datetime2(6), @last_hour datetime2(6), @silver_in_range int OUTPUT, @missing_in_gold int OUTPUT, @extra_in_gold int OUTPUT',
+         @first_hour = @first_hour, @last_hour = @last_hour,
+         @silver_in_range = @silver_in_range OUTPUT,
+         @missing_in_gold = @missing_in_gold OUTPUT,
+         @extra_in_gold = @extra_in_gold OUTPUT;
+
     -- weather_hour_reconciles_with_silver
     INSERT INTO ctl.dq_result
         (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
@@ -59,20 +86,8 @@ BEGIN
            0,
            CASE WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
            @checked_at
-      FROM (
-            SELECT (SELECT COUNT(*)
-                      FROM lh_silver.dbo.weather_hourly AS s
-                     WHERE s.hour_utc BETWEEN @first_hour AND @last_hour)      AS rows_checked,
-                   (SELECT COUNT(*)
-                      FROM lh_silver.dbo.weather_hourly AS s
-                     WHERE s.hour_utc BETWEEN @first_hour AND @last_hour
-                       AND NOT EXISTS (SELECT 1 FROM dim.weather_hour AS g
-                                        WHERE g.hour_utc = s.hour_utc))
-                 + (SELECT COUNT(*)
-                      FROM dim.weather_hour AS g
-                     WHERE NOT EXISTS (SELECT 1 FROM lh_silver.dbo.weather_hourly AS s
-                                        WHERE s.hour_utc = g.hour_utc))           AS rows_failed
-           ) AS c;
+      FROM (SELECT @silver_in_range                    AS rows_checked,
+                   @missing_in_gold + @extra_in_gold   AS rows_failed) AS c;
 
     -- weather_hour_key_unique
     INSERT INTO ctl.dq_result

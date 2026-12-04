@@ -11,6 +11,9 @@
 --   * Silver is read by its three-part name, lh_silver.dbo.weather_hourly, through the
 --     lakehouse's SQL analytics endpoint (ADR-004, spike T018). The endpoint can lag the
 --     Delta table by a few seconds to minutes after a silver write.
+--   * That read runs through sp_executesql (ADR-033, T077): the deployment pipeline builds
+--     wh_gold as a SQL project, and the build rejects a static reference to a lakehouse
+--     table. A wrong silver column name now fails when the procedure runs, not at build.
 --   * date_key_local and hour_of_day_local come from hour_local, the New York wall-clock
 --     time silver already computed (ADR-009), so the warehouse does no time-zone math.
 --   * is_wet_hour is precipitation_mm >= 0.2. An hour with no precipitation value is not
@@ -44,6 +47,7 @@ BEGIN
          WHERE hour_utc >= @from_utc
            AND hour_utc <  @to_utc;
 
+        DECLARE @load nvarchar(max) = N'
         INSERT INTO dim.weather_hour
             (hour_utc, hour_local, temperature_c, apparent_temperature_c, relative_humidity_pct,
              precipitation_mm, rain_mm, snowfall_cm, cloud_cover_pct, wind_speed_kmh, weather_code,
@@ -69,8 +73,11 @@ BEGIN
           FROM lh_silver.dbo.weather_hourly AS w
          WHERE w.hour_utc >= @from_utc
            AND w.hour_utc <  @to_utc;
+        SET @rows_out = @@ROWCOUNT;';
 
-        SET @rows = @@ROWCOUNT;
+        EXEC sp_executesql @load,
+             N'@from_utc datetime2(6), @to_utc datetime2(6), @rows_out int OUTPUT',
+             @from_utc = @from_utc, @to_utc = @to_utc, @rows_out = @rows OUTPUT;
 
         COMMIT TRAN;
     END TRY
