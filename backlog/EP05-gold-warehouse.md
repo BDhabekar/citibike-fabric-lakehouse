@@ -32,20 +32,20 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 #### T055 · `gold.usp_load_dim_date`
 - **Story:** US021
 - **ADO:** #100
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 4
 - **Depends on:** T054
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (dim.date)
 **Do**
 1. Claude gives the skeleton (a numbers list from `VALUES` cross joins, no recursive CTE); Bharat writes the column expressions.
 2. Run it; then run it again.
 **Acceptance**
-- [ ] 730 rows (2026-01-01 to 2027-12-31); `day_of_week` 1 = Monday; Sat and Sun flagged weekend.
-- [ ] Second run leaves 730 rows.
-**Result:** —
+- [x] 730 rows (2026-01-01 to 2027-12-31); `day_of_week` 1 = Monday; Sat and Sun flagged weekend.
+- [x] Second run leaves 730 rows.
+**Result:** gold.usp_load_dim_date in wh_gold (dev): numbers list from VALUES cross joins, delete and insert in one transaction with a row-count check; run 1 and run 2 both 730 rows 2026-01-01 to 2027-12-31, 208 weekend days, day_of_week 1 = Monday (2026-12-07), 2027-01-01 in ISO week 53; created over ODBC from a scratch notebook so the stored text is the repo file (Fabric stores CREATE OR ALTER as CREATE)
 
 #### T056 · Dataflow Gen2 `df_weather_codes` into `dim.weather_code`
 - **Story:** US021
