@@ -36,16 +36,16 @@ As an operations lead, I want one page for demand against weather, one for empty
 - **Sprint:** 4
 - **Depends on:** T081
 - **DP-700:** 1.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/architecture.md §1, docs/conventions.md §8–9
 **Do**
-1. Bharat creates an empty report on `sm_citibike` named `rpt_citibike_ops` and commits.
-2. Claude writes the PBIR pages that pass B has data for: **Pipeline health** in full (runs per day by status, failed checks table, last successful run) and **Demand and weather** with its weather visuals (daily temperature line, wet hours per day). Footer: "Weather data by Open-Meteo.com" and "Trip data: Citi Bike (NYCBS Data Use Policy)".
-3. Bharat pushes, Update all, checks both pages in dev. They reach prod with the first release (T079).
+1. Bharat creates an empty report on `sm_citibike` named `rpt_citibike_ops` and commits. *Done by Claude on Dec 4, 2026, differently: the model's New report button opens a pop-up, which the built-in browser blocks, so the report was created whole with Items - Create Report from the scratch notebook `nb_t082_scratch` (`definition.pbir` by connection to the model id looked up at run time). Fabric commits it with `byPath` `../sm_citibike.SemanticModel` and adds the base theme file itself.*
+2. Claude writes the PBIR pages that pass B has data for: **Pipeline health** in full (runs per day by status, failed checks table, last successful run) and **Demand and weather** with its weather visuals (daily temperature line, wet hours per day). Footer: "Weather data by Open-Meteo.com" and "Trip data: Citi Bike (NYCBS Data Use Policy)". *Done: 20 PBIR files written by a script and checked against Microsoft's JSON schemas before sending. The page needed measures the model did not have: Runs succeeded, Runs failed, Runs open (by NY start date, no relationship needed), Last successful run and Checked at (NY time) (UTC to NY time with the US daylight-saving rule) and Weather hours (filters days without weather off the wet-hours axis). They were added to `sm_citibike` in the same run (conventions §9, second route). Workspace commit `d22e9b4`.*
+3. Bharat pushes, Update all, checks both pages in dev. They reach prod with the first release (T079). *Done without a push: both pages checked in dev in the browser; Fabric's committed files equal the generated ones.*
 4. Later, with their data: the trip visuals of **Demand and weather** (daily trips line with temperature, trips by wet/dry hour, member vs casual) in T080; the page **Empty at rush hour** (top 20 stations by rush-hour minutes empty, region slicer, hour-of-day heat map) in T060, version 1.1.
 **Acceptance**
-- [ ] Both pages render in dev with data; screenshots filed for the README.
-**Result:** —
+- [x] Both pages render in dev with data; screenshots filed for the README. *Pipeline health: Run success rate 76.9%, Failed checks 4, Last successful run "2026-12-04 10:56 NY time, pl_post_deploy", runs per day Dec 3 three succeeded, Dec 4 seven succeeded and three failed, four failed checks listed. Demand and weather: 18.4 °C, 717 wet hours, daily temperature line and wet-hours columns from April 1 to Dec 3. Screenshots in portfolio-hq `evidence/2026-12-04/T082-3`, `T082-4`.*
+**Result:** rpt_citibike_ops in dev on sm_citibike: Pipeline health (76.9%, 4 failed checks, last successful run in NY time, runs per day by status, failed checks table) and Demand and weather (date slicer, 18.4 °C, 717 wet hours, daily temperature line, wet hours per day), Open-Meteo and Citi Bike attribution; created through Items - Create Report (New report pop-up blocked); model measures added for the page; workspace commit d22e9b4
 
 #### T083 · Direct Lake framing and fallback, shown
 - **Story:** US028

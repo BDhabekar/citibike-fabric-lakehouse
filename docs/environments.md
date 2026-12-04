@@ -79,6 +79,8 @@ Seen in T078 (Dec 4, 2026): they did not. A deploy rebinds a warehouse activity'
 
 Seen in T081 (Dec 4, 2026): `sm_citibike` exists in `ws-citibike-dev`, Direct Lake on SQL over `wh_gold` with the tables `date`, `weather_hour` (schema `dim`), `run_log` and `dq_result` (schema `ctl`), named in the model without their schema. It opens in web modelling in Viewing mode with an Editing switch and a TMDL view, and its settings showed it in the large semantic model storage format. It is Promoted, not discoverable. It is not yet in test or prod (T079).
 
+Seen in T082 (Dec 4, 2026): `rpt_citibike_ops` exists in `ws-citibike-dev` on `sm_citibike`, with the pages Pipeline health and Demand and weather. In the built-in browser the model's New report button opens a pop-up, which the pane blocks, so reports are created with Items - Create Report. The scratch notebook `nb_t036_scratch` became unreadable in the pane once its Spark session reconnected; `nb_t082_scratch` (empty, uncommitted like the other scratch items) replaced it. The F4 allows one Spark session at a time: stop an idle one from the Monitor hub (hover the row, Cancel, "Yes, stop") before starting another.
+
 ## 5. What lives outside Fabric
 
 | What | Where |
