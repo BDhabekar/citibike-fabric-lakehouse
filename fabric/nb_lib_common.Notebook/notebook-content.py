@@ -621,3 +621,66 @@ def best_weather_rows(candidates):
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# CELL ********************
+
+# Rebinding a deployed pipeline to its own stage's warehouse (ADR-034, T078).
+ZERO_WORKSPACE_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def rebind_warehouse_endpoints(pipeline_content, workspace_id, endpoints):
+    """Point every warehouse activity of one pipeline definition at its own stage's SQL endpoint (ADR-034).
+
+    pipeline_content: the parsed pipeline-content.json; it is changed in place.
+    workspace_id: the workspace the pipeline lives in. endpoints: {warehouse id: SQL connection string} for that
+    workspace, as the Fabric REST API lists them.
+    A deployment rebinds an activity's workspaceId and artifactId to the target stage but keeps the source stage's
+    endpoint. Every DataWarehouse activity whose workspaceId is this workspace (or the all-zero Git placeholder)
+    gets the endpoint of the warehouse it names; activities on other workspaces are left alone, at any depth
+    (inside ForEach or If too). Returns how many activities changed; 0 means the definition was already right.
+    ValueError when an argument has the wrong type, or when an activity names a warehouse missing from endpoints.
+    """
+    if not isinstance(pipeline_content, dict):
+        raise ValueError(f"pipeline_content must be a dict, got {_preview(pipeline_content)}")
+    if not isinstance(workspace_id, str) or not workspace_id:
+        raise ValueError(f"workspace_id must be a non-empty string, got {_preview(workspace_id)}")
+    if not isinstance(endpoints, dict):
+        raise ValueError(f"endpoints must be a dict, got {_preview(endpoints)}")
+    own = {workspace_id.lower(), ZERO_WORKSPACE_ID}
+    known = {str(k).lower(): v for k, v in endpoints.items()}
+    changed = 0
+
+    def visit(node):
+        nonlocal changed
+        if isinstance(node, list):
+            for value in node:
+                visit(value)
+            return
+        if not isinstance(node, dict):
+            return
+        service = node.get("linkedService")
+        if isinstance(service, dict):
+            props = service.get("properties") or {}
+            target = props.get("typeProperties") or {}
+            if props.get("type") == "DataWarehouse" and str(target.get("workspaceId", "")).lower() in own:
+                warehouse = str(target.get("artifactId", "")).lower()
+                if warehouse not in known:
+                    raise ValueError(
+                        f"activity {node.get('name')!r} names warehouse {_preview(target.get('artifactId'))}, "
+                        "which is not in this workspace"
+                    )
+                if target.get("endpoint") != known[warehouse]:
+                    target["endpoint"] = known[warehouse]
+                    changed += 1
+        for value in node.values():
+            visit(value)
+
+    visit(pipeline_content)
+    return changed
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
