@@ -55,12 +55,12 @@ As a release manager, I want items promoted dev → test → prod with each stag
 #### T077 · Deployment pipeline `dp-citibike`
 - **Story:** US027
 - **ADO:** #137
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 4
 - **Depends on:** T010, T064
 - **DP-700:** 1.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/environments.md §3–4, docs/decisions.md ADR-014
 **Do**
 1. Workspaces → Deployment pipelines → New: `dp-citibike`, stages Development, Test, Production; assign the three workspaces.
@@ -68,9 +68,9 @@ As a release manager, I want items promoted dev → test → prod with each stag
 3. In `ws-citibike-test`, open `vl_citibike` and set the active value set to `test`.
 4. Check each notebook's default lakehouse in test points at test's `lh_bronze`/`lh_silver` (Claude explains auto-binding); add a deployment rule only where it did not bind.
 **Acceptance**
-- [ ] Test holds every item except the Eventstream; its active value set is `test`.
-- [ ] Every notebook in test is bound to test's lakehouses (screenshot of one).
-**Result:** —
+- [x] Test holds every item except the Eventstream; its active value set is `test`.
+- [x] Every notebook in test is bound to test's lakehouses (screenshot of one).
+**Result:** dp-citibike (Development, Test, Production; three workspaces assigned). Test holds every item but es_station_status and the scratch notebook, all Same as source except kqldb_citibike (per-stage endpoint, ADR-030); first deploy failed on wh_gold (SQL project build rejects static lh_silver references), fixed by ADR-033 (sp_executesql, workspace commit 54f671e, dev run 7c038e67 green), second deploy green 17:13 IST. vl_citibike active value set test. Notebooks bind by name to test's lh_bronze/lh_silver (no deployment rule). UI: Next stays grey until a key is typed in the name box.
 
 #### T078 · `pl_post_deploy` and a smoke run in test
 - **Story:** US027
