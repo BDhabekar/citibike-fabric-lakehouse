@@ -178,25 +178,30 @@ As an analyst, I want each month's trip file landed and unzipped, so that Spark 
 #### T026 · `pl_ingest_trips_month`
 - **Story:** US010
 - **ADO:** #46
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 75 min
 - **Sprint:** 5
 - **Depends on:** T015, T021
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §4, docs/data-contracts.md §1, docs/risks.md R3, R13
 **Do**
 1. Parameters `trip_month` (`YYYYMM`), `run_id`, `parent_run_id`. Library variable `trips_base_url`.
 2. `sp_run_start` → `del_month_folder`: Delete activity on `lh_bronze` Files `bronze/trips/month=<trip_month>/` (the only delete a pipeline may do; ignore "not found").
+   - Built (T026, Dec 5, 2026), in a safer order: `sp_run_start` → `cp_trips_stage` → `gm_month_exists` (Get Metadata, `exists`) → `if_month_exists` → `del_month_folder` → `cp_trips_unzip`. The folder is cleared only after the new zip has landed, so a month whose file has gone (404) keeps its CSVs; a Delete on a missing path fails, so the existence check is the "ignore not found". Recursive delete of the whole month folder, so a month whose CSV names change leaves no stale file.
 3. Two Copy activities, as proved in T015 (ADR-027): `cp_trips_stage` (HTTP to the staging path, Binary, no compression, URL built from `trips_base_url` and `trip_month`), then `cp_trips_unzip` (the staged zip, ZipDeflate, preserve-name tick off, into `bronze/trips/month=<trip_month>/`).
+   - Decided in T026: the connection holds only the host. New cloud connection `conn_tripdata`, HTTP, `https://s3.amazonaws.com/`, Anonymous, privacy level None, made with the Fabric REST API as `conn_gbfs` (T025), so no first name was added. The relative URL is the path of `trips_base_url`, `join(skip(split(<url>, '/'), 3), '/')` = `tripdata`, then `/<trip_month>-citibike-tripdata.zip` (variable `v_relative_url`), so the variable library stays the one place for the address. The T015 connection `conn_tripdata bharat` is no longer used and was left in place. Both copies time out at 1 hour, retry 2 after 30 s; the unzip source is Binary with ZipDeflate and `preserveZipFileNameAsFolder` false.
 4. `gm_month_folder`: Get Metadata child items; `if_has_files`: fail with "no CSV extracted for <month>" if the count is 0.
+   - Built (T026): a Filter `flt_csv` keeps child items of type File ending `.csv`, and `if_has_files` tests its `FilteredItemsCount`; its false branch sets the error and runs `fail_no_csv`. `sp_run_end` writes `{"trip_month", "zip_bytes", "csv_files", "csv_bytes"}` in `details_json`.
 5. Failure path on `cp_trips_stage` and on `cp_trips_unzip`: `sp_run_end` with status `failed` and the activity's error message (a 404 means "file not published yet").
+   - Built (T026) with the generic handler of `pl_daily`: `set_v_error_stage`, `set_v_error_clear` (the month folder could not be cleared) and `set_v_error_unzip` keep the activity's error (cut to 3,500 characters); one `sp_run_end_failed` runs when `sp_run_end` failed or was skipped, then `fail_pipeline`. A 404 on the stage copy becomes "the trip file for <month> is not published yet (HTTP 404 for tripdata/<month>-citibike-tripdata.zip)" ahead of Fabric's own text. Run-log step name `cp_trips_month`. Parameter `trip_month` has no default, so a run cannot start without it. Written as its Git file and created with the Fabric REST API from a scratch notebook; Fabric's commit (`1e65c3c`) equals the file key for key.
 6. Run for `202604` twice; then once for `209901` to see the clean failure.
+   - Run (T026): 202604 twice, 121 s and 101 s end to end (stage 26 s, unzip 29 s in run 2), both times 4 CSVs with the same names and sizes as T015 left them (`-part1.csv` 188,712,300, `-part2` 188,279,572, `-part3` 187,986,980, `-part4` 188,564,748 bytes; 753,543,600 in all; zip 164,592,563) and new modified times, so the folder was rewritten; run 2's activity runs show `del_month_folder` Succeeded before `cp_trips_unzip`. 209901 failed in 156 s (the stage copy's two retries on a 404 take about a minute) with the readable message in `ctl.run_log`; no folder was made for 209901 under the month or staging paths.
 **Note (T015, ADR-027).** The connection is `conn_tripdata bharat` (Fabric adds ` bharat` to the name typed) with the data source path `https://s3.amazonaws.com/tripdata/`. The trailing slash matters: without it Fabric requests the wrong path and returns a 404. A Copy activity takes its base address from the connection, so settle here whether `trips_base_url` can feed it or the connection stays the one place for the address; the relative URL is `<trip_month>-citibike-tripdata.zip`. CSV names differ by month (`-partN.csv` in 2026-04, `_N.csv` in 2026-06): read a month folder by `*.csv`. Measured in T015: 2026-04 took 23 s and 25 s, 2026-06 (1.051 GB) 63 s and 31 s. The staged zip is overwritten on a rerun, never deleted.
 **Acceptance**
-- [ ] `202604` lands its CSVs; the second run leaves the same file names and sizes.
-- [ ] The `209901` run fails with a logged, readable message in `ctl.run_log`.
-**Result:** —
+- [x] `202604` lands its CSVs; the second run leaves the same file names and sizes.
+- [x] The `209901` run fails with a logged, readable message in `ctl.run_log`.
+**Result:** pl_ingest_trips_month in dev (workspace commit 1e65c3c): stage zip through conn_tripdata (host only, path from trips_base_url), clear month folder only after the zip lands, unzip, CSV check; 202604 twice = 4 CSVs, same names and sizes (753,543,600 B), 209901 fails with 'not published yet (HTTP 404)' in ctl.run_log
 
 ## FT08 · Code-based REST ingestion
 

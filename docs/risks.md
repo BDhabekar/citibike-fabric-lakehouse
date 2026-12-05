@@ -16,7 +16,7 @@ Each risk is retired by a named task before any other task depends on it, and ea
 | R10 | Fabric screens change during the build | every task | Small UI differences are noted in the Result line; anything that changes the design goes through change control | standing |
 | R11 | Lyft adds or changes GBFS fields | design | Bronze keeps raw text; silver parses with an explicit schema and ignores extras | designed out |
 | R12 | Daylight saving ends on Sun Nov 1, 2026, during streaming | design | Everything stored in UTC (ADR-009); the unit tests in T042 and T053 cover that day | designed out |
-| R13 | A monthly trip file is late or renamed | T026 | The pipeline checks the file exists first and fails with a clear message; the next day's run retries | open |
+| R13 | A monthly trip file is late or renamed | T026 | The pipeline checks the file exists first and fails with a clear message; the next day's run retries | built (T026): a 404 on `cp_trips_stage` is logged as "not published yet" and the month's CSVs are kept, because the folder is cleared only after the zip lands; the retry by a later run comes with `pl_monthly_trips` |
 | R14 | Open-Meteo rate limits | design | Under 20 calls a day; retries with backoff | designed out |
 
 ## R1 spike result (T013, Oct 28, 2026): shape known, polling repeats

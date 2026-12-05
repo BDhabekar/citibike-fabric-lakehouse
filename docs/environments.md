@@ -85,6 +85,8 @@ Seen in T079 (Dec 5, 2026): `ws-citibike-prod` holds the 17 deployed items (ever
 
 Seen in T025 (Dec 5, 2026): `pl_ingest_gbfs_reference` exists in `ws-citibike-dev` and is committed to Git (`88f60c8`). Its source is the cloud connection `conn_gbfs`, type HTTP, base URL `https://gbfs.lyft.com/`, anonymous, privacy level None, made with the Fabric REST API (Connections - Create Connection) from a scratch notebook, so Fabric added no first name to it. Like every cloud connection it belongs to the signed-in user, not the workspace, so test and prod use the same connection after a deploy. Three hand runs landed five files under `Files/bronze/gbfs_station_information/` and `Files/bronze/gbfs_system_regions/` (`ingest_date=2026-12-05`), and `bronze_gbfs` in `lh_bronze` was created by `nb_bronze_load_json` with five rows. Test and prod get the pipeline with the next release.
 
+Seen in T026 (Dec 5, 2026): `pl_ingest_trips_month` exists in `ws-citibike-dev` and is committed to Git (`1e65c3c`). Its source is the cloud connection `conn_tripdata`, type HTTP, base URL `https://s3.amazonaws.com/` (host only; the path `tripdata` comes from `trips_base_url`), anonymous, privacy level None, made with the Fabric REST API like `conn_gbfs`. The T015 spike connection `conn_tripdata bharat` (`https://s3.amazonaws.com/tripdata/`) is no longer used by any item and still exists. `lh_bronze` holds the April 2026 CSVs in `Files/bronze/trips/month=202604/` (4 files, 753,543,600 bytes) and the zip in `Files/bronze/_staging/trips/month=202604/`, both rewritten by the T026 runs. Test and prod get the pipeline with the next release.
+
 ## 5. What lives outside Fabric
 
 | What | Where |
