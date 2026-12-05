@@ -282,22 +282,24 @@ As a data engineer, I want every landed file turned into bronze rows exactly onc
 #### T030 · `nb_bronze_load_trips`
 - **Story:** US012
 - **ADO:** #54
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 5
 - **Depends on:** T026
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §2 (bronze_trips), docs/sources.md §4
 **Do**
 1. Parameters `trip_month`, `run_id`.
 2. Read all CSVs under `Files/bronze/trips/month=<trip_month>/` (recursive) with an explicit all-string schema of the 13 columns, `header=true`; add `trip_month`, lineage columns.
+   - Built (T030, Dec 5, 2026): `recursiveFileLookup` with `pathGlobFilter *.csv`; `enforceSchema false`, so Spark compares every file's header with the 13 names by position and fails the read on a changed format (proved locally on a renamed column; a bare `count()` prunes the columns and skips the check, the write does not); `escape '"'` for RFC 4180 doubled quotes (a quoted comma and a doubled quote read back exactly in a local test); row-level problems are not rejected in bronze (PERMISSIVE). `trip_month` is checked as `YYYYMM` with a month 01-12 before it reaches a path or the predicate. `_source_file` from `_metadata.file_path`; `_run_id` and `_ingest_ts` from `nb_lib_common.add_lineage_columns`. A missing month folder, or a folder with no CSV, raises before the write, because an empty frame with `replaceWhere` would wipe the month. The table is created first from contract DDL (`NOT NULL` on `trip_month` and the lineage columns, partitioned by `trip_month`).
 3. Write `bronze_trips` partitioned by `trip_month` with `mode("overwrite").option("replaceWhere", "trip_month = '<m>'")`.
 4. Exit payload with rows written.
+   - Built (T030): rows written come from the Delta history of this write (`numOutputRows`), after checking that the last commit is a WRITE whose predicate names the month; rows read = rows written, rejected 0, watermark null, the file count and table version in `message`. Written as its Git file, tested on a local Spark 4.1.1 for the read (no Delta jars locally), created with the Fabric REST API from a scratch notebook; Fabric's commit (`77d92aa`) is byte-identical to the tested file. Empty markdown lines must be `# ` with the space: without it Fabric read the header cell back changed, so the definition was sent again.
 **Acceptance**
-- [ ] `bronze_trips` has the 2026-04 rows; the count equals the sum of CSV lines minus headers (checked once with a file-level count).
-- [ ] Re-running gives the same count; `DESCRIBE HISTORY` shows an overwrite of one partition only.
-**Result:** —
+- [x] `bronze_trips` has the 2026-04 rows; the count equals the sum of CSV lines minus headers (checked once with a file-level count).
+- [x] Re-running gives the same count; `DESCRIBE HISTORY` shows an overwrite of one partition only.
+**Result:** nb_bronze_load_trips in dev (workspace commit 77d92aa): 202604 = 3,860,371 rows = 3,860,375 CSV lines minus 4 headers, per file equal; rerun in a fresh session 3,860,371 again; DESCRIBE HISTORY v1 and v2 are WRITE Overwrite with predicate trip_month = '202604' only, v2 removed v1's 3 files
 
 #### T031 · Prove bronze is idempotent
 - **Story:** US012
