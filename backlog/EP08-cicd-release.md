@@ -95,12 +95,12 @@ As a release manager, I want items promoted dev → test → prod with each stag
 #### T079 · First release to prod: the weather slice, `v0.1.0`
 - **Story:** US027
 - **ADO:** #139
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 4
 - **Depends on:** T046, T067, T078, T082
 - **DP-700:** 1.2, 1.4
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/runbooks/release.md, docs/runbooks/eventstream.md, docs/environments.md
 **Pass B (ADR-029).** The first of two releases. It takes the weather path, the checks, the alert, the first report pages and the live poller to prod. Trips, stations, security and the backfill follow in T080 as `v1.0.0`, which is version 1.0.
 **Do**
@@ -109,13 +109,13 @@ As a release manager, I want items promoted dev → test → prod with each stag
 3. Follow `docs/runbooks/release.md`: seed file, `pl_post_deploy`, Eventstream from its runbook. Two streams (dev and prod) now poll on the same 4 CU: read the Capacity Metrics app against the number from T047 before leaving both on, and stop the dev one if they do not fit (it is needed again for T048 to T050).
 4. Run `pl_daily`.
 5. Schedule: `pl_daily` 11:30 IST daily. Note the time zone setting on the schedule.
-6. Open `rpt_citibike_ops` in prod and check both pages.
+6. Open `rpt_citibike_ops` in prod and check both pages. *(Built Dec 5, 2026: the deployed model kept dev's warehouse until a data source rule per stage pointed it at the stage's own `wh_gold`, ADR-035; the first `pl_daily` loaded an empty gold window and passed, ADR-036, T090.)*
 **Acceptance**
-- [ ] Prod has weather hours from the backfill start to the archive's last hour; `dq.usp_run_checks` passes.
-- [ ] The prod Eventstream is polling; the `pl_daily` schedule shows its next run time.
-- [ ] Both report pages render in prod with data; screenshots filed.
-- [ ] Tag `v0.1.0` on `main`.
-**Result:** —
+- [x] Prod has weather hours from the backfill start to the archive's last hour; `dq.usp_run_checks` passes.
+- [x] The prod Eventstream is polling; the `pl_daily` schedule shows its next run time.
+- [x] Both report pages render in prod with data; screenshots filed.
+- [x] Tag `v0.1.0` on `main`.
+**Result:** v0.1.0 in prod: PR #3 dev -> main merged as 7f44a5e (10 checks green), tag v0.1.0 on it; test -> prod 17 items, vl_citibike prod active, nb_post_deploy rebound 28, seed 770 B, pl_post_deploy 2e785b2e and pl_daily 0f72f900 green (silver 3,768 hours 2026-07-01 to 2026-12-04 23:00 UTC, gold 240, checks 3/3); es_station_status polling 2,513 stations a minute; pl_daily_failed alert in prod; pl_daily daily 11:30 IST (UTC+05:30) Active; both report pages render prod data after a data source rule per stage on sm_citibike (ADR-035). First pl_daily loaded 0 gold hours and still passed (ADR-036, T090 added)
 
 #### T080 · One change through the whole path
 - **Story:** US027

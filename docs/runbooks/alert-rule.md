@@ -55,6 +55,8 @@ The job event carries no error text (Microsoft's schema has no such field). The 
 
 ## At release (T078, T079)
 
+Built in prod in T079 (Sat Dec 5, 2026): `pl_daily_failed` in a new `act_citibike_alerts` in `ws-citibike-prod`, source `pl_daily` in `ws-citibike-prod`, the recipient picked from the list (hover shows the plus address), Context `itemName`, `jobInstanceId`, `jobEndTime`. As in T067 the wizard kept its own subject ("Activator alert pl_daily_failed"); it was set again under **Edit details**, then **Save and update**. The Open button on the confirmation opens a pop-up, which the browser pane blocks; open the Activator from the workspace list. Not fired in prod on purpose: T067 proved the route, and a forced failure would leave a failed run in prod's log. The test rule was left watching dev's `pl_daily`.
+
 Build the rule again in `ws-citibike-prod` against prod's `pl_daily`, then delete the test rule or point it at the test workspace's `pl_daily` once T077 has deployed it there. A rule watches one item: a new pipeline that must alert (`pl_monthly_trips`, T065) needs its own rule, or a second source in the same Activator.
 
 ## What I would do at scale
