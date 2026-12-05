@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "pl_ingest_gbfs_reference",
+    "description": "GBFS reference feeds (station_information, system_regions) into lh_bronze Files, driven by ctl.source_config. T025."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "85823fa8-c130-89cf-43be-1e5c7cd66bf6"
+  }
+}
