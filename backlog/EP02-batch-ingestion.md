@@ -146,26 +146,30 @@ As an analyst, I want a daily snapshot of the station list and regions, so that 
 #### T025 · `pl_ingest_gbfs_reference`, driven by `ctl.source_config`
 - **Story:** US009
 - **ADO:** #44
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 90 min
 - **Sprint:** 5
 - **Depends on:** T024, T029
 - **DP-700:** 1.4, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §3, docs/data-contracts.md §1, §5 (ctl.source_config)
 **Do**
 1. Connection: HTTP, base URL `https://gbfs.lyft.com`, anonymous: `conn_gbfs`.
    - Note from T020: the seed row holds `relative_url` = `station_information.json` and `system_regions.json` against the variable `gbfs_base_url` (`https://gbfs.lyft.com/gbfs/2.3/bkn/en`), not against `https://gbfs.lyft.com`. Settle in this task which form wins; one `UPDATE` of `ctl.source_config` aligns the rows, and T015 found that an HTTP connection needs the trailing slash in its address. `landing_folder` is stored with the `Files/` prefix; drop it in the expression if the Copy sink wants a path relative to `Files`.
+   - Decided in T025 (Dec 5, 2026): the seed rows stay as they are and no `UPDATE` was needed. `conn_gbfs` holds only the host, `https://gbfs.lyft.com/` (HTTP, Anonymous, privacy level None, created with the Fabric REST API Connections - Create Connection), the same split as `conn_open_meteo_archive` (ADR-031): the relative URL is the path of `gbfs_base_url`, `join(skip(split(<url>, '/'), 3), '/')` = `gbfs/2.3/bkn/en`, then `/` and the row's `relative_url`. So `base_url_variable` keeps its meaning and no URL is typed in the pipeline. The sink drops `Files/` from `landing_folder` because the lakehouse dataset's root folder is already `Files`.
 2. Pipeline: `sp_run_start` → `lkp_sources` (`SELECT source_id, relative_url, landing_folder FROM ctl.source_config WHERE load_pattern = 'snapshot' AND is_enabled = 1`) → `fe_sources` (parallel, batch count 2) → `cp_gbfs_feed`: HTTP source, relative URL from the item; format **Binary** both sides, so the file lands byte for byte; sink path from `landing_folder`, today and `run_id`.
+   - Built (T025): parameters `run_id` (default `manual`, which becomes `manual-<yyyyMMddHHmmss>` as in T024) and `parent_run_id`; library variables `env_name` and `gbfs_base_url`; file name = `relative_url`. Copy retry 2 after 30 s. Failure path as T024: `fe_sources` Failed → `sp_run_end_failed` → `fail_run`. Written as its Git file and created with the Fabric REST API from a scratch notebook; Fabric's commit (`88f60c8`) equals the file key for key.
 3. `sp_run_end` with the item count.
+   - Built (T025): `details_json` = `{"status":"succeeded","pipeline":...,"run_id":...,"files":<lookup count>}`.
 4. Turn `gbfs_system_regions` off in `ctl.source_config` and run: only one feed lands. Turn it back on.
 5. Run `nb_bronze_load_json` with `source_ids` = the two GBFS source ids, twice (moved here from T029 by ADR-029, which proved the loader on weather only).
+   - Run (T025) through a throwaway pipeline `pl_t025_scratch` (one Notebook activity with those `source_ids`), deleted afterwards: the F4 runs one Spark session at a time, so the loader could not start from the scratch notebook's session. `pl_daily` picks the GBFS sources up in pass C.
 **Acceptance**
-- [ ] Two files land per run in the contract paths.
-- [ ] Disabling a source row stops that copy without editing the pipeline.
-- [ ] The landed files are byte-identical to a browser download (size matches).
-- [ ] `bronze_gbfs` matches the contract's columns and types; its row count equals the number of landed GBFS files; the second loader run writes 0 rows.
-**Result:** —
+- [x] Two files land per run in the contract paths.
+- [x] Disabling a source row stops that copy without editing the pipeline.
+- [x] The landed files are byte-identical to a browser download (size matches).
+- [x] `bronze_gbfs` matches the contract's columns and types; its row count equals the number of landed GBFS files; the second loader run writes 0 rows.
+**Result:** pl_ingest_gbfs_reference in dev (workspace commit 88f60c8) copies every enabled snapshot row of ctl.source_config, binary, through conn_gbfs (host only, path from gbfs_base_url); 3 runs green: 2 files, 1 file with gbfs_system_regions off, 2 files; landed sizes = browser download (801,647 and 375 bytes); bronze_gbfs to contract, 5 rows = 5 files, second loader run 0.
 
 ### US010 · Monthly trip files in bronze
 As an analyst, I want each month's trip file landed and unzipped, so that Spark can read millions of trips from OneLake.
