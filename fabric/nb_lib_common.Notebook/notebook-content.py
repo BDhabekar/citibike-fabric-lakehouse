@@ -624,6 +624,102 @@ def best_weather_rows(candidates):
 
 # CELL ********************
 
+# GBFS system_regions (T037): docs/sources.md §3, docs/data-contracts.md §3 (region). Pure functions, no storage,
+# so CI tests them on a local Spark. Every region in the feed is kept, with or without stations (Bharat, Dec 5, 2026).
+
+GBFS_REGIONS_SOURCE_ID = "gbfs_system_regions"
+
+# Explicit schema (docs/conventions.md §4): only data.regions[].region_id and name are read, so a field Lyft adds
+# is ignored. region_id is read as text whatever its JSON type (GBFS says string; a number arrives as its digits).
+GBFS_REGIONS_SCHEMA = "data struct<regions: array<struct<region_id: string, name: string>>>"
+
+REGION_COLUMNS = ("region_id", "region_name", "feed_last_updated_utc")
+_GBFS_SNAPSHOT_COLUMNS = ("source_id", "feed_last_updated", "payload", "_ingest_ts", "_source_file")
+
+# Checked on the whole snapshot before region is rebuilt: one bad region rejects the file and the table keeps the
+# last good snapshot (a dimension of a few rows is not published with a hole in it; there is no region quarantine).
+REGION_RULES = [
+    {"name": "region_id_present", "severity": "error",
+     "condition": "region_id IS NOT NULL AND trim(region_id) <> ''",
+     "threshold_pct": 0, "reason": "region_id missing or blank in data.regions[]"},
+    {"name": "region_name_present", "severity": "error",
+     "condition": "region_name IS NOT NULL AND trim(region_name) <> ''",
+     "threshold_pct": 0, "reason": "name missing or blank in data.regions[]"},
+    {"name": "feed_last_updated_present", "severity": "error",
+     "condition": "feed_last_updated_utc IS NOT NULL",
+     "threshold_pct": 0, "reason": "the file's envelope has no last_updated"},
+    {"name": "region_id_unique", "severity": "error", "condition": "_rows_for_region = 1",
+     "threshold_pct": 0, "reason": "region_id appears more than once in the file"},
+]
+
+
+def _require_columns(df, columns, what):
+    missing = [c for c in columns if c not in df.columns]
+    if missing:
+        raise ValueError(f"{what} needs {', '.join(missing)}")
+
+
+def newest_gbfs_snapshot(bronze_gbfs, source_id):
+    """The newest bronze_gbfs row of one GBFS source: a DataFrame of at most one row, empty when there is none.
+
+    Newest = the latest feed_last_updated (the feed's own clock), then the latest _ingest_ts, then the larger
+    _source_file. The feed's clock goes first because the files of one bronze load share one _ingest_ts (seen
+    in dev in T037: two system_regions files, same _ingest_ts). A row with no feed_last_updated sorts last.
+    The tie-breaks make the pick the same on every run.
+    """
+    _require_columns(bronze_gbfs, _GBFS_SNAPSHOT_COLUMNS, "newest_gbfs_snapshot")
+    return (
+        bronze_gbfs.filter(F.col("source_id") == F.lit(source_id))
+        .orderBy(F.col("feed_last_updated").desc_nulls_last(), F.col("_ingest_ts").desc(), F.col("_source_file").desc())
+        .limit(1)
+    )
+
+
+def explode_gbfs_regions(snapshot):
+    """bronze_gbfs system_regions rows -> one row per entry of data.regions[].
+
+    Returns region_id, region_name, feed_last_updated_utc (the envelope's last_updated, Unix seconds, as a
+    timestamp), then _source_file. Values are kept as the feed wrote them: no trim, no filter, no de-duplication,
+    so check_region_snapshot sees a bad or repeated region instead of it being hidden. A payload that is not JSON
+    or has no data.regions gives no rows.
+    """
+    _require_columns(snapshot, ("payload", "feed_last_updated", "_source_file"), "explode_gbfs_regions")
+    parsed = F.from_json(F.col("payload"), GBFS_REGIONS_SCHEMA)
+    return (
+        snapshot.select(
+            F.explode(parsed["data"]["regions"]).alias("_region"),
+            F.timestamp_seconds(F.col("feed_last_updated")).alias("feed_last_updated_utc"),
+            "_source_file",
+        )
+        .select(
+            F.col("_region.region_id").alias("region_id"),
+            F.col("_region.name").alias("region_name"),
+            "feed_last_updated_utc",
+            "_source_file",
+        )
+    )
+
+
+def check_region_snapshot(regions):
+    """Run REGION_RULES over one snapshot's regions (explode_gbfs_regions' columns); return apply_rules' results.
+
+    region_id_unique counts the rows of each region_id over the whole snapshot. Pass the results to
+    raise_if_failed before region is written.
+    """
+    _require_columns(regions, REGION_COLUMNS, "check_region_snapshot")
+    counted = regions.withColumn("_rows_for_region", F.count(F.lit(1)).over(Window.partitionBy("region_id")))
+    _good, _bad, results = apply_rules(counted, REGION_RULES, table="region")
+    return results
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 # Rebinding a deployed pipeline to its own stage's warehouse (ADR-034, T078).
 ZERO_WORKSPACE_ID = "00000000-0000-0000-0000-000000000000"
 
