@@ -720,6 +720,172 @@ def check_region_snapshot(regions):
 
 # CELL ********************
 
+# Station SCD Type 2 (T038): docs/data-contracts.md §3 (station_scd2), ADR-010, ADR-011, ADR-028. A pure function,
+# no storage, so CI tests it on a local Spark. nb_silver_station_scd2 (T039) applies the actions with one MERGE.
+
+STATION_ATTRIBUTES = ("short_name", "station_name", "region_id", "capacity", "latitude", "longitude")
+STATION_SNAPSHOT_COLUMNS = ("station_id", *STATION_ATTRIBUTES, "_source_file")
+STATION_SCD2_COLUMNS = (
+    "station_version_key", "station_id", *STATION_ATTRIBUTES, "attr_hash",
+    "valid_from_utc", "valid_to_utc", "is_current", "_source_file",
+)
+SCD2_ACTIONS = ("insert_new", "close", "insert_version", "close_missing")
+SCD2_ACTION_COLUMNS = ("action", *STATION_SCD2_COLUMNS)
+
+# The fixed ends of a validity window as Unix seconds, so they mean the same instant in any session time zone.
+SCD2_FIRST_VALID_FROM_SECONDS = -2208988800  # 1900-01-01 00:00:00 UTC, a station's first version (ADR-028)
+SCD2_OPEN_VALID_TO_SECONDS = 253402214400  # 9999-12-31 00:00:00 UTC, a version still open
+COORDINATE_DECIMALS = 6
+# Unit separator between hashed values: a station name cannot hold it, so ("a|b", "c") and ("a", "b|c") differ.
+ATTR_HASH_SEPARATOR = "\u001f"
+
+_STATION_TYPES = {
+    "station_version_key": "long", "station_id": "string", "short_name": "string", "station_name": "string",
+    "region_id": "string", "capacity": "int", "latitude": "double", "longitude": "double", "attr_hash": "string",
+    "valid_from_utc": "timestamp", "valid_to_utc": "timestamp", "is_current": "boolean", "_source_file": "string",
+}
+
+
+def scd2_first_valid_from():
+    """Column: 1900-01-01 00:00:00 UTC, where a station's first version opens (ADR-028)."""
+    return F.timestamp_seconds(F.lit(SCD2_FIRST_VALID_FROM_SECONDS))
+
+
+def scd2_open_valid_to():
+    """Column: 9999-12-31 00:00:00 UTC, the valid_to_utc of a version that is still current."""
+    return F.timestamp_seconds(F.lit(SCD2_OPEN_VALID_TO_SECONDS))
+
+
+def station_attr_hash():
+    """Column: sha2-256 over the six tracked attributes of ADR-011 in contract order, nulls as empty strings,
+    joined with ATTR_HASH_SEPARATOR. Coordinates must already be rounded to COORDINATE_DECIMALS."""
+    parts = [F.coalesce(F.col(c).cast("string"), F.lit("")) for c in STATION_ATTRIBUTES]
+    return F.sha2(F.concat_ws(ATTR_HASH_SEPARATOR, *parts), 256)
+
+
+def station_version_key(valid_from):
+    """Column: xxhash64(station_id, valid_from_utc) (ADR-010). The same inputs give the same key on every run."""
+    return F.xxhash64(F.col("station_id"), valid_from)
+
+
+def _scd2_snapshot_seconds(snapshot_ts):
+    if isinstance(snapshot_ts, bool) or not isinstance(snapshot_ts, (int, datetime)):
+        raise TypeError(f"snapshot_ts must be Unix seconds (int) or a datetime with a time zone, got {_preview(snapshot_ts)}")
+    if isinstance(snapshot_ts, datetime):
+        if snapshot_ts.tzinfo is None or snapshot_ts.utcoffset() is None:
+            raise ValueError("snapshot_ts has no time zone; pass UTC explicitly (a naive datetime depends on the machine)")
+        seconds = snapshot_ts.timestamp()
+    else:
+        seconds = snapshot_ts
+    if not SCD2_FIRST_VALID_FROM_SECONDS < seconds < SCD2_OPEN_VALID_TO_SECONDS:
+        raise ValueError(f"snapshot_ts {_preview(snapshot_ts)} is outside 1900-01-01 .. 9999-12-31")
+    return seconds
+
+
+def _typed(df, columns):
+    return df.select(*[F.col(c).cast(_STATION_TYPES[c]).alias(c) for c in columns])
+
+
+def scd2_changes(current_df, snapshot_df, snapshot_ts):
+    """The SCD Type 2 actions that one station_information snapshot makes on station_scd2 (ADR-010, ADR-011, ADR-028).
+
+    current_df is station_scd2 as it stands, every version (is_current picks the open ones; the closed ones tell a
+    returning station from a new one). snapshot_df has one row per station: station_id, the six tracked attributes
+    and _source_file. snapshot_ts is the snapshot's last_updated, as Unix seconds or a datetime with a time zone.
+
+    Returns SCD2_ACTION_COLUMNS, one row per action:
+    - insert_new: a station_id with no version at all; opens at 1900-01-01 00:00:00 (ADR-028).
+    - close: the current version of a station whose attr_hash changed; valid_to_utc = snapshot_ts.
+    - insert_version: the new version of a changed station, or of a station that comes back after being closed as
+      missing; opens at snapshot_ts.
+    - close_missing: the current version of a station absent from the snapshot; valid_to_utc = snapshot_ts.
+    A station in the snapshot with an unchanged hash gives no row, so re-applying a snapshot gives no rows.
+    Inserted rows carry the new key, hash and _source_file; close rows keep the version's own key, values and
+    _source_file. _updated_ts is left to the MERGE. Coordinates are rounded to 6 decimals before hashing.
+
+    Raises ValueError for a snapshot with no stations, a blank or repeated station_id, or a snapshot older than a
+    version boundary already in current_df (snapshots are applied oldest first).
+    """
+    seconds = _scd2_snapshot_seconds(snapshot_ts)
+    _require_columns(current_df, STATION_SCD2_COLUMNS, "scd2_changes current_df")
+    _require_columns(snapshot_df, STATION_SNAPSHOT_COLUMNS, "scd2_changes snapshot_df")
+    snap_ts = F.timestamp_seconds(F.lit(seconds))
+
+    snapshot = (
+        _typed(snapshot_df, STATION_SNAPSHOT_COLUMNS)
+        .withColumn("latitude", F.round("latitude", COORDINATE_DECIMALS))
+        .withColumn("longitude", F.round("longitude", COORDINATE_DECIMALS))
+        .withColumn("attr_hash", station_attr_hash())
+    )
+    stats = snapshot.agg(
+        F.count(F.lit(1)).alias("rows"),
+        F.countDistinct("station_id").alias("ids"),
+        F.sum(F.when(F.coalesce(F.trim("station_id"), F.lit("")) == "", 1).otherwise(0)).alias("blank"),
+    ).first()
+    if stats["rows"] == 0:
+        raise ValueError("snapshot has no stations; refusing to close every current station")
+    if stats["blank"]:
+        raise ValueError(f"snapshot has {stats['blank']} station(s) with a missing or blank station_id")
+    if stats["ids"] != stats["rows"]:
+        raise ValueError(f"snapshot repeats a station_id ({stats['rows']} rows, {stats['ids']} station ids)")
+
+    history = _typed(current_df, STATION_SCD2_COLUMNS)
+    later = history.filter(
+        (F.col("valid_from_utc") > snap_ts) | ((F.col("valid_to_utc") < scd2_open_valid_to()) & (F.col("valid_to_utc") > snap_ts))
+    ).limit(1).count()
+    if later:
+        raise ValueError("station_scd2 already holds a version boundary after snapshot_ts; apply snapshots oldest first")
+
+    current = history.filter(F.col("is_current"))
+    seen = history.select("station_id").distinct()
+    s, c = snapshot.alias("s"), current.alias("c")
+    changed = s.join(c, F.col("s.station_id") == F.col("c.station_id"), "inner").filter(
+        ~F.col("s.attr_hash").eqNullSafe(F.col("c.attr_hash"))
+    )
+    returning = snapshot.join(current, "station_id", "left_anti").join(seen, "station_id", "left_semi")
+    new = snapshot.join(seen, "station_id", "left_anti")
+    missing = current.join(snapshot.select("station_id"), "station_id", "left_anti")
+
+    def opened(df, action, valid_from):
+        return df.select(
+            F.lit(action).alias("action"),
+            station_version_key(valid_from).alias("station_version_key"),
+            "station_id", *STATION_ATTRIBUTES, "attr_hash",
+            valid_from.alias("valid_from_utc"),
+            scd2_open_valid_to().alias("valid_to_utc"),
+            F.lit(True).alias("is_current"),
+            "_source_file",
+        )
+
+    def closed(df, action):
+        return df.select(
+            F.lit(action).alias("action"),
+            "station_version_key", "station_id", *STATION_ATTRIBUTES, "attr_hash", "valid_from_utc",
+            snap_ts.alias("valid_to_utc"),
+            F.lit(False).alias("is_current"),
+            "_source_file",
+        )
+
+    actions = (
+        opened(new, "insert_new", scd2_first_valid_from())
+        .unionByName(closed(changed.select("c.*"), "close"))
+        .unionByName(opened(changed.select("s.*").unionByName(returning), "insert_version", snap_ts))
+        .unionByName(closed(missing, "close_missing"))
+    )
+    return actions.select(
+        F.col("action").cast("string").alias("action"),
+        *[F.col(c).cast(_STATION_TYPES[c]).alias(c) for c in STATION_SCD2_COLUMNS],
+    )
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 # Rebinding a deployed pipeline to its own stage's warehouse (ADR-034, T078).
 ZERO_WORKSPACE_ID = "00000000-0000-0000-0000-000000000000"
 
