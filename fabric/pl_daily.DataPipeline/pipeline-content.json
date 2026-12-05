@@ -402,7 +402,7 @@
           "secureOutput": false
         },
         "name": "nb_silver_weather",
-        "description": "Stage 3: bronze weather to silver weather_hourly (checks, ADR-018 pick, MERGE). Pass C adds nb_silver_region and nb_silver_station.",
+        "description": "Stage 3: bronze weather to silver weather_hourly (checks, ADR-018 pick, MERGE), then refreshes lh_silver's SQL analytics endpoint so stage 4 reads the new rows (T090, ADR-036). Pass C adds nb_silver_region and nb_silver_station.",
         "dependsOn": [
           {
             "activity": "sp_start_nb_silver_weather",
@@ -720,6 +720,20 @@
             "scope": {
               "value": "daily",
               "type": "String"
+            },
+            "from_utc": {
+              "value": {
+                "value": "@variables('v_dim_from')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "to_utc": {
+              "value": {
+                "value": "@variables('v_dim_to')",
+                "type": "Expression"
+              },
+              "type": "String"
             }
           }
         },
@@ -743,7 +757,7 @@
           "secureOutput": false
         },
         "name": "sp_dq_daily",
-        "description": "Stage 5 (checks): gold checks into ctl.dq_result; an error check that fails throws 50122 and fails the run. No retry (T067): a failed check is not transient.",
+        "description": "Stage 5 (checks): gold checks into ctl.dq_result over the gold window (v_dim_from, v_dim_to; T090, ADR-036: an empty silver window fails); an error check that fails throws 50122 and fails the run. No retry (T067): a failed check is not transient.",
         "dependsOn": [
           {
             "activity": "sp_start_dq_daily",

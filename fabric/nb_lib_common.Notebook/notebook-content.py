@@ -684,3 +684,125 @@ def rebind_warehouse_endpoints(pipeline_content, workspace_id, endpoints):
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# CELL ********************
+
+# Refreshing a lakehouse's SQL analytics endpoint before the warehouse reads it (ADR-036, T090).
+# Microsoft Learn, "Items - Refresh Sql Endpoint Metadata" (REST, read Dec 5, 2026): POST
+# workspaces/{workspaceId}/sqlEndpoints/{sqlEndpointId}/refreshMetadata, Contributor or higher, long-running
+# (202 + Location); each table comes back Success, NotRun (nothing new since the last sync) or Failure.
+# The endpoint is found by the lakehouse's name at run time, so no id is written to Git (ADR-032).
+FABRIC_API_BASE = "https://api.fabric.microsoft.com/v1"
+SQL_ENDPOINT_SYNC_OK = ("Success", "NotRun")
+
+
+def find_sql_endpoint_id(lakehouses, lakehouse):
+    """The SQL analytics endpoint id of the lakehouse named `lakehouse` in a Lakehouses - List result.
+
+    lakehouses: the "value" rows of GET workspaces/{id}/lakehouses. The name match is exact (the workspace
+    collation is case-sensitive). ValueError when the lakehouse is missing or its endpoint is not provisioned.
+    """
+    if not isinstance(lakehouses, list):
+        raise ValueError(f"lakehouses must be a list, got {_preview(lakehouses)}")
+    if not isinstance(lakehouse, str) or not lakehouse:
+        raise ValueError(f"lakehouse must be a non-empty string, got {_preview(lakehouse)}")
+    for row in lakehouses:
+        if isinstance(row, dict) and row.get("displayName") == lakehouse:
+            endpoint = (row.get("properties") or {}).get("sqlEndpointProperties") or {}
+            if endpoint.get("provisioningStatus") != "Success" or not endpoint.get("id"):
+                raise ValueError(
+                    f"{lakehouse} has no ready SQL analytics endpoint "
+                    f"(provisioningStatus {_preview(endpoint.get('provisioningStatus'))})"
+                )
+            return endpoint["id"]
+    raise ValueError(f"lakehouse {lakehouse!r} is not in this workspace")
+
+
+def sql_endpoint_sync_result(response, table):
+    """One table's status from a Refresh Sql Endpoint Metadata response, as a short text.
+
+    response: the parsed JSON, {"value": [...]} (the bare list of the preview API is accepted too).
+    table: the lakehouse table, e.g. "weather_hourly"; a schema prefix in the response ("dbo.") is ignored.
+    Success and NotRun pass. RuntimeError when the table is missing from the response or its status is
+    anything else, with the error the API gave, so the notebook fails before gold reads an endpoint that lags.
+    """
+    rows = response.get("value") if isinstance(response, dict) else response
+    if not isinstance(rows, list):
+        raise RuntimeError(f"refresh response has no table list: {_preview(response)}")
+    if not isinstance(table, str) or not table:
+        raise ValueError(f"table must be a non-empty string, got {_preview(table)}")
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("tableName", "")).replace("[", "").replace("]", "")
+        if name == table or name.endswith("." + table):
+            status = row.get("status")
+            if status in SQL_ENDPOINT_SYNC_OK:
+                synced = row.get("lastSuccessfulSyncDateTime") or "never"
+                return f"{table} {status}, last sync {synced}"
+            raise RuntimeError(
+                f"SQL analytics endpoint refresh of {table} ended {_preview(status)}: {_preview(row.get('error'), 300)}"
+            )
+    names = [r.get("tableName") for r in rows if isinstance(r, dict)]
+    raise RuntimeError(f"SQL analytics endpoint refresh did not list {table}; it listed {_preview(names, 300)}")
+
+
+def fabric_request(method, path, body=None, wait_seconds=300):
+    """Call the Fabric REST API as the notebook's user; follow a long-running operation; return its JSON."""
+    import time
+
+    import notebookutils  # Fabric only
+    import requests
+
+    headers = {"Authorization": f"Bearer {notebookutils.credentials.getToken('pbi')}"}
+    response = requests.request(method, f"{FABRIC_API_BASE}/{path}", headers=headers, json=body, timeout=60)
+    if response.status_code == 202:
+        location = response.headers["Location"]
+        waited = 0
+        while waited < wait_seconds:
+            pause = int(response.headers.get("Retry-After", 5))
+            time.sleep(pause)
+            waited += pause
+            state = requests.get(location, headers=headers, timeout=60)
+            status = state.json().get("status")
+            if status == "Succeeded":
+                result = requests.get(f"{location}/result", headers=headers, timeout=60)
+                return result.json() if result.status_code == 200 and result.content else {}
+            if status in ("Failed", "Cancelled"):
+                raise RuntimeError(f"{method} {path} ended {status}: {state.text[:300]}")
+        raise TimeoutError(f"{method} {path} still running after {wait_seconds} s")
+    if response.status_code >= 400:
+        raise RuntimeError(f"{method} {path} returned {response.status_code}: {response.text[:300]}")
+    return response.json() if response.content else {}
+
+
+def refresh_sql_endpoint(lakehouse, table, attempts=3, pause_seconds=20):
+    """Refresh the SQL analytics endpoint of `lakehouse` in this workspace and check `table` synced.
+
+    Run it after the last write to the lakehouse in a run, before a warehouse procedure reads the table by its
+    three-part name. Microsoft documents intermittent failures when writes hold the table, so a failed attempt
+    is tried again `attempts` times in all, `pause_seconds` apart. Returns sql_endpoint_sync_result's text.
+    """
+    import time
+
+    import notebookutils  # Fabric only
+
+    workspace = notebookutils.runtime.context["currentWorkspaceId"]
+    endpoint = find_sql_endpoint_id(fabric_request("GET", f"workspaces/{workspace}/lakehouses").get("value", []), lakehouse)
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            response = fabric_request("POST", f"workspaces/{workspace}/sqlEndpoints/{endpoint}/refreshMetadata", {})
+            return sql_endpoint_sync_result(response, table)
+        except (RuntimeError, TimeoutError) as error:
+            last_error = error
+            if attempt < attempts:
+                time.sleep(pause_seconds)
+    raise RuntimeError(f"SQL analytics endpoint of {lakehouse} not refreshed after {attempts} attempts: {last_error}")
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
