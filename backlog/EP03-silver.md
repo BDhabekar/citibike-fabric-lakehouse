@@ -117,19 +117,19 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 #### T037 · `nb_silver_region`
 - **Story:** US015
 - **ADO:** #68
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 5
 - **Depends on:** T025, T029, T032
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3 (region), docs/sources.md §3
 **Do**
 1. Take the newest `gbfs_system_regions` row from `bronze_gbfs`, parse `data.regions[]` with an explicit schema, explode, overwrite `region`.
-2. Check: `region_id` unique, `region_name` not null.
+2. Check: `region_id` unique, `region_name` not null. *(T037: run on the whole snapshot before the write, with `region_id` present and `last_updated` present; one failure keeps the last good table. Every region in the feed is kept, ADR-037.)*
 **Acceptance**
-- [ ] `region` has one row per region in the latest file.
-**Result:** —
+- [x] `region` has one row per region in the latest file.
+**Result:** nb_silver_region in dev (workspace commit 4ab4c04) rebuilds region from the newest gbfs_system_regions file (feed last_updated, then _ingest_ts, then _source_file; two files share an _ingest_ts in dev), explicit schema, four error rules on the whole snapshot before an INSERT OVERWRITE, no write when unchanged, then the SQL endpoint refresh (ADR-036); all 7 regions kept (ADR-037, Bharat). Run 1: 7 read, 7 written, checks 7/0; run 2 in a fresh session: 7 read, 0 written, no Delta version. Table 7 rows = 7 distinct ids. Helpers in nb_lib_common with 22 tests, 306 in all
 
 #### T038 · SCD Type 2 function with deterministic keys
 - **Story:** US015

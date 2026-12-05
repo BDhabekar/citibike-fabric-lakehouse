@@ -106,6 +106,8 @@ Decided and built in T035 (Dec 4, 2026), where the rule above is silent. `nb_sil
 | `feed_last_updated_utc` | timestamp | no |
 | `_updated_ts` | timestamp | no |
 
+Decided and built in T037 (Dec 5, 2026), where the rule above is silent. Every region in the feed is kept, with or without stations (ADR-037). The newest snapshot is the `gbfs_system_regions` row of `bronze_gbfs` with the latest `feed_last_updated`, then the latest `_ingest_ts`, then the larger `_source_file` (two files of one bronze load share `_ingest_ts`). `data.regions[]` is read with an explicit schema (`region_id` and `name` as text; other fields ignored), and `feed_last_updated_utc` is the envelope's `last_updated`. Four error rules run on the whole snapshot before the write, all at 0%: `region_id_present`, `region_name_present` (not null, not blank), `feed_last_updated_present`, `region_id_unique`. A failure, a missing file or a file with no regions stops the run and leaves the table as it was; there is no region quarantine, because a dimension of seven rows is not published with a hole in it. The table is replaced with `INSERT OVERWRITE` in one commit, or not written at all when it already holds the same snapshot, and the notebook then refreshes `lh_silver`'s SQL analytics endpoint (ADR-036).
+
 ### `station_scd2`
 **Grain:** one row per version of a station. **Key:** `station_version_key`. **Business key:** `station_id` + `valid_from_utc`.
 
