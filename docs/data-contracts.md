@@ -263,7 +263,7 @@ Decided and built in T021 (Nov 3, 2026), where the list above is silent: each pr
 - `rpt.v_pipeline_health` (pass B, T061): one row per run: duration, status, rows, failed checks.
 
 ### Schema `dq`
-- `dq.usp_run_checks @run_id, @scope`: runs the gold checks (row reconciliation with silver per month, key uniqueness, orphan keys, unknown-member share), writes `ctl.dq_result`, raises an error when an error-severity check fails. The `daily` scope starts in pass B with the weather checks (T062); the `monthly` scope and the station checks are added in pass C (T065); the station-hour checks in version 1.1 (T060).
+- `dq.usp_run_checks @run_id, @scope[, @from_utc, @to_utc]`: runs the gold checks (row reconciliation with silver per month, key uniqueness, orphan keys, unknown-member share), writes `ctl.dq_result`, raises an error when an error-severity check fails. The `daily` scope starts in pass B with the weather checks (T062); the `monthly` scope and the station checks are added in pass C (T065); the station-hour checks in version 1.1 (T060). The optional window (T090, ADR-036) is the one the run loaded; the weather reconciliation fails when that window holds no silver hour while silver has rows.
 
 ### Schema `sec`
 - `sec.user_region`: `user_principal_name varchar(256)`, `region_id varchar(20)`.

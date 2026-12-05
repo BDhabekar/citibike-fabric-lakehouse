@@ -100,18 +100,18 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 - **Sprint:** 4
 - **Depends on:** T064, T079
 - **DP-700:** 1.4, 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-036; sql/gold/005_dq_usp_run_checks.sql; docs/runbooks/release.md
 **Pass B (ADR-036, added in T079).** Prod's first `pl_daily` copied 0 hours into `dim.weather_hour` while silver held 3,768, and the checks passed 0 against 0: the SQL analytics endpoint had not yet served the new silver table's rows.
 **Do**
 1. Check Microsoft's page for refreshing a SQL analytics endpoint's metadata from a pipeline (REST call or activity), and its cost and limits.
-2. In `pl_daily`, refresh `lh_silver`'s SQL analytics endpoint after the silver stage and before `sp_dim_weather_hour`; the endpoint is found by name, no id in Git (ADR-032).
+2. In `pl_daily`, refresh `lh_silver`'s SQL analytics endpoint after the silver stage and before `sp_dim_weather_hour`; the endpoint is found by name, no id in Git (ADR-032). *(Built Dec 5, 2026 as the last step of `nb_silver_weather_hourly`, through `nb_lib_common.refresh_sql_endpoint`, not as a separate activity: Microsoft's Refresh SQL Endpoint activity asks for a connection and the endpoint id, and a notebook activity of its own would start a second Spark session on the F4. ADR-036 "Built".)*
 3. In `dq.usp_run_checks`, `weather_hour_reconciles_with_silver` fails when the silver window is empty while silver has rows.
 4. Prove both: on a stage whose silver table is new (or in dev with the window moved past silver's last hour for the guard), the guard fails with a readable message; with the refresh, a first run loads the window.
 **Acceptance**
-- [ ] A run whose silver window is empty fails the reconciliation check with a message that names the window.
-- [ ] A first `pl_daily` on a fresh silver table loads gold without a second run.
-**Result:** —
+- [x] A run whose silver window is empty fails the reconciliation check with a message that names the window.
+- [x] A first `pl_daily` on a fresh silver table loads gold without a second run.
+**Result:** pl_daily in dev: nb_silver_weather_hourly ends with nb_lib_common.refresh_sql_endpoint (lh_silver endpoint by name, REST refreshMetadata, 3 tries), dq.usp_run_checks takes the gold window and fails an empty silver window with a 50122 that names it; window past silver failed as designed; dev weather_hourly dropped and pl_daily t090-fresh-silver rebuilt 5,952 hours and loaded gold 5,952 = silver in one run (refresh Success, checks 240/0); workspace commit c1cc47a
 
 
 ### US024 · Health and capacity visible, errors diagnosable
