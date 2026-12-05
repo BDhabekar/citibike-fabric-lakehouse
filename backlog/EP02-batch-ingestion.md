@@ -304,18 +304,19 @@ As a data engineer, I want every landed file turned into bronze rows exactly onc
 #### T031 · Prove bronze is idempotent
 - **Story:** US012
 - **ADO:** #55
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 5
 - **Depends on:** T025, T029, T030
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/architecture.md §7
 **Do**
 1. Note bronze counts per table and source.
 2. Run `pl_ingest_gbfs_reference`, `nb_bronze_load_json` (twice), `nb_bronze_load_trips` for 202604.
+   - Done (T031, Dec 5, 2026): the pipeline through the Fabric Jobs API from a scratch notebook; each notebook by Run all with its defaults (`source_ids` all four, `trip_month` 202604), one Spark session at a time because the F4 allows one (a Run all started within about 30 s of stopping the previous session was refused with TooManyRequestsForCapacity and started on retry). Counts per JSON source compare the files matching the loader's glob `Files/bronze/<source>/*/*/*.json` with the distinct `_source_file` values in the table, both ways.
 3. Note counts again: JSON tables grow by exactly the new files; trips unchanged.
 4. Claude writes the before/after table into the Result line and the explained notes.
 **Acceptance**
-- [ ] The counts behave exactly as step 3 says.
-**Result:** —
+- [x] The counts behave exactly as step 3 says.
+**Result:** Bronze reruns add nothing (dev, Dec 5): pl_ingest_gbfs_reference landed 2 GBFS files; nb_bronze_load_json run 1 wrote 2 rows (one per new file), run 2 wrote 0 and made no Delta version; nb_bronze_load_trips 202604 again 3,860,371 rows (v3 Overwrite, predicate trip_month = '202604'). Before -> after: weather_archive 32 -> 32 (32 files), weather_forecast 0 -> 0 (none landed in dev), gbfs_station_information 3 -> 4 (4 files), gbfs_system_regions 2 -> 3 (3 files), bronze_trips 202604 3,860,371 -> 3,860,371; after the runs 0 files not loaded and 0 rows without a file
