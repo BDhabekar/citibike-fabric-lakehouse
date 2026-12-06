@@ -152,12 +152,12 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 #### T039 · `nb_silver_station_scd2`
 - **Story:** US015
 - **ADO:** #70
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 5
 - **Depends on:** T025, T038
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3 (station_scd2), docs/decisions.md ADR-011
 **Do**
 1. Read unprocessed `gbfs_station_information` snapshots from `bronze_gbfs`, oldest first.
@@ -166,10 +166,10 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 4. Exit payload.
 5. Run on the snapshots so far; run again (no change).
 **Acceptance**
-- [ ] One current version per station id.
-- [ ] Re-run writes 0 rows.
-- [ ] Claude's overlap check query returns 0.
-**Result:** —
+- [x] One current version per station id.
+- [x] Re-run writes 0 rows.
+- [x] Claude's overlap check query returns 0.
+**Result:** nb_silver_station_scd2 in dev: 4 station_information files, run 1 wrote 2,526 rows (2,520 new, 3 changed), table 2,523 versions / 2,520 current; run 2 fresh session 0 read 0 written; overlap query 0, every station one current version; checks are 'at most one current' because a missing station has none (ADR-011)
 
 #### T040 · Tests for SCD2
 - **Story:** US015
@@ -179,13 +179,13 @@ As an analyst, I want every version of every station kept, so that a trip is mat
 - **Sprint:** 5
 - **Depends on:** T038
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-011
 **Do**
 1. `tests/test_scd2.py`: new station; unchanged station (no action); capacity change (close + insert); station missing (close); same snapshot twice (no action); coordinates differing only after the 6th decimal (no action); keys stable across two runs; a new station's first version opens at `1900-01-01` and its next version at the snapshot time (ADR-028).
 **Acceptance**
-- [ ] Eight tests pass.
-**Result:** —
+- [x] Eight tests pass.
+**Result:** 8 card tests in tests/test_scd2.py (new, unchanged, capacity change, missing, same snapshot twice, sub-6th-decimal coordinates, stable keys, 1900 then snapshot time), 17 in the file; two deliberate library breaks caught
 
 ## FT13 · Trips silver
 
@@ -196,12 +196,12 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 #### T041 · `nb_silver_trips`
 - **Story:** US016
 - **ADO:** #74
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 90 min
 - **Sprint:** 5
 - **Depends on:** T030, T032
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3 (trips), docs/decisions.md ADR-009, docs/sources.md §4
 **Do**
 1. Parameters `trip_month`, `run_id`. Read the month from `bronze_trips`.
@@ -211,10 +211,10 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 5. Write with `replaceWhere trip_month = '<m>'`.
 6. Exit payload with counts and `dq`.
 **Acceptance**
-- [ ] `trips` for 2026-04 matches the contract; `ride_id` unique.
-- [ ] Quarantine rows have reasons; the reject share is under `dq_max_reject_pct` (or the run fails, as designed).
-- [ ] A ride starting at 2026-04-15 08:00 local shows 12:00 UTC (daylight time, UTC-4).
-**Result:** —
+- [x] `trips` for 2026-04 matches the contract; `ride_id` unique.
+- [x] Quarantine rows have reasons; the reject share is under `dq_max_reject_pct` (or the run fails, as designed).
+- [x] A ride starting at 2026-04-15 08:00 local shows 12:00 UTC (daylight time, UTC-4).
+**Result:** nb_silver_trips in dev: 202604 bronze 3,860,371, 0 duplicate ride_id, 766 quarantined (duration, 0.02% < 1%), 3,859,605 written, ride_id unique; rerun same count (replaceWhere); 2026-04-15 08:00:00.35 local = 12:00:00.35 UTC
 
 #### T042 · Tests for the trip rules
 - **Story:** US016
@@ -224,32 +224,32 @@ As an analyst, I want one clean row per ride with UTC and local times, so that t
 - **Sprint:** 5
 - **Depends on:** T041
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3 (trips)
 **Do**
 1. Move the row-shaping logic into `nb_lib_common.shape_trips(df)` if it is not already there (protocol §9).
 2. `tests/test_trips.py`: normal ride; end before start; 59 s; 25 h; unknown member type; empty end station (kept, flagged); a ride across the Nov 1 clock change (UTC duration correct); duplicate `ride_id`.
 **Acceptance**
-- [ ] Eight tests pass.
-**Result:** —
+- [x] Eight tests pass.
+**Result:** tests/test_trips.py 13 tests: the card's 8 (normal, end before start, 59 s, 25 h, unknown member, empty end station kept, Nov 1 clock change = 3 h, duplicate keeps last file) plus parse, 0% ride_id, 1% threshold edges, round trip, quarantine columns; shape_trips, dedupe_trips, trip_rules in nb_lib_common
 
 #### T043 · Station-id conformance check between trips and stations
 - **Story:** US016
 - **ADO:** #76
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 5
 - **Depends on:** T039, T041
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §4
 **Do**
 1. Query: share of `trips.start_station_short_name` values (non-null) that match a `station_scd2.short_name` valid at the trip's start time; list the top 20 unmatched names with counts.
 2. Claude explains the result and what gold does with unmatched rides (unknown member `-1`).
 3. The share becomes a warn rule in `dq.usp_run_checks` (added to it in T065) with the threshold Claude proposes from this number.
 **Acceptance**
-- [ ] Match share and top unmatched list in the Result line and the explained notes.
-**Result:** —
+- [x] Match share and top unmatched list in the Result line and the explained notes.
+**Result:** Start-station match 202604: 3,758,666 of 3,857,666 named rides = 97.434%; top unmatched 5788.13 Lafayette St & E 8 St 11,281, 5847.01 Christopher St & Greenwich St 7,954, 5561.06 Lafayette St & Jersey St 7,837 (stations gone before the first snapshot); unmatched go to -1 in gold; warn rule proposed at 95% for T065
 
 ## FT14 · Lakehouse table optimisation
 

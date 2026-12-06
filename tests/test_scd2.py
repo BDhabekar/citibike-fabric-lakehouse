@@ -1,4 +1,4 @@
-"""Tests for scd2_changes in nb_lib_common (T038; T040 adds the eight rule tests to this file).
+"""Tests for scd2_changes in nb_lib_common (T038 guards and lesson; T040 the eight rule tests of its card).
 
 Contract under test: docs/data-contracts.md §3 (station_scd2), ADR-010 (deterministic keys), ADR-011 (SCD2 rules,
 a missing station is closed) and ADR-028 (a station's first version opens at 1900-01-01). The function touches no
@@ -171,3 +171,91 @@ def test_snapshot_older_than_history_is_refused(spark, nb_lib_common):
 def test_missing_columns_are_named(spark, nb_lib_common):
     with pytest.raises(ValueError, match="capacity"):
         nb_lib_common.scd2_changes(_empty_scd2(spark), _snapshot(spark, [A]).drop("capacity"), SNAP2)
+
+
+# ---- T040: the eight rule tests of the card -------------------------------------------------------------------
+
+def _actions(spark, nb_lib_common, history, stations, snapshot_ts, source_file=FILE2):
+    return nb_lib_common.scd2_changes(history, _snapshot(spark, stations, source_file), snapshot_ts)
+
+
+def test_new_station_is_inserted(spark, nb_lib_common):
+    got = _by_action(_actions(spark, nb_lib_common, _empty_scd2(spark), [A], SNAP1))
+    assert [k for k, _ in got] == [("insert_new", "A")]
+    row = got[0][1]
+    assert row["is_current"] is True
+    assert row["valid_to_s"] == _sec(OPEN)
+    assert (row["short_name"], row["station_name"], row["region_id"], row["capacity"]) == A[1:5]
+
+
+def test_unchanged_station_gives_no_action(spark, nb_lib_common):
+    history = _after_snapshot_1(spark, nb_lib_common)
+    # Same B and C as snapshot 1, a later file and time: nothing changed, so nothing to do.
+    assert _actions(spark, nb_lib_common, history, [B, C], SNAP2).count() == 0
+
+
+def test_capacity_change_closes_and_inserts(spark, nb_lib_common):
+    history = _after_snapshot_1(spark, nb_lib_common)
+    got = dict(_by_action(_actions(spark, nb_lib_common, history, [B40, C], SNAP2)))
+    assert sorted(got) == [("close", "B"), ("insert_version", "B")]
+    assert got[("close", "B")]["capacity"] == 30
+    assert got[("close", "B")]["valid_to_s"] == _sec(SNAP2)
+    assert got[("close", "B")]["is_current"] is False
+    assert got[("insert_version", "B")]["capacity"] == 40
+    assert got[("insert_version", "B")]["valid_from_s"] == _sec(SNAP2)
+    assert got[("insert_version", "B")]["is_current"] is True
+
+
+def test_missing_station_is_closed(spark, nb_lib_common):
+    history = _after_snapshot_1(spark, nb_lib_common)
+    got = _by_action(_actions(spark, nb_lib_common, history, [B], SNAP2))
+    assert [k for k, _ in got] == [("close_missing", "C")]
+    row = got[0][1]
+    assert row["valid_to_s"] == _sec(SNAP2)
+    assert row["is_current"] is False
+    assert row["station_version_key"] == _key(spark, "C", FIRST)
+
+
+def test_same_snapshot_twice_gives_no_action(spark, nb_lib_common):
+    history = _after_snapshot_1(spark, nb_lib_common)
+    first = _actions(spark, nb_lib_common, history, [A, B40], SNAP2)
+    assert first.count() == 4
+    history = _apply(spark, history, first)
+    assert _actions(spark, nb_lib_common, history, [A, B40], SNAP2).count() == 0
+
+
+def test_coordinates_beyond_sixth_decimal_give_no_action(spark, nb_lib_common):
+    history = _after_snapshot_1(spark, nb_lib_common)
+    # 4e-7 changes the 7th decimal only; after rounding to 6 decimals the hash is the same.
+    b_nudged = (*B[:5], B[5] + 4e-7, B[6] - 4e-7)
+    assert b_nudged[5] != B[5]
+    assert _actions(spark, nb_lib_common, history, [b_nudged, C], SNAP2).count() == 0
+    # A change in the 6th decimal is a change.
+    b_moved = (*B[:5], round(B[5] + 1e-6, 6), B[6])
+    got = _by_action(_actions(spark, nb_lib_common, history, [b_moved, C], SNAP2))
+    assert [k for k, _ in got] == [("close", "B"), ("insert_version", "B")]
+
+
+def test_keys_are_stable_across_two_runs(spark, nb_lib_common):
+    def run():
+        history = _after_snapshot_1(spark, nb_lib_common)
+        actions = _actions(spark, nb_lib_common, history, [A, B40], SNAP2)
+        return sorted((r["action"], r["station_id"], r["station_version_key"], r["attr_hash"])
+                      for r in actions.collect())
+    assert run() == run()
+    hist1 = sorted((r["station_id"], r["station_version_key"]) for r in _after_snapshot_1(spark, nb_lib_common).collect())
+    hist2 = sorted((r["station_id"], r["station_version_key"]) for r in _after_snapshot_1(spark, nb_lib_common).collect())
+    assert hist1 == hist2 == sorted([("B", _key(spark, "B", FIRST)), ("C", _key(spark, "C", FIRST))])
+
+
+def test_first_version_opens_1900_and_next_at_snapshot_time(spark, nb_lib_common):
+    history = _apply(spark, _empty_scd2(spark), _actions(spark, nb_lib_common, _empty_scd2(spark), [B], SNAP1))
+    first = history.withColumn("valid_from_s", F.expr("unix_seconds(valid_from_utc)")).first()
+    assert first["valid_from_s"] == _sec(FIRST)
+    history = _apply(spark, history, _actions(spark, nb_lib_common, history, [B40], SNAP2))
+    versions = sorted(
+        (r["valid_from_s"], r["valid_to_s"], r["is_current"], r["capacity"])
+        for r in history.withColumn("valid_from_s", F.expr("unix_seconds(valid_from_utc)"))
+        .withColumn("valid_to_s", F.expr("unix_seconds(valid_to_utc)")).collect()
+    )
+    assert versions == [(_sec(FIRST), _sec(SNAP2), False, 30), (_sec(SNAP2), _sec(OPEN), True, 40)]
