@@ -1,0 +1,57 @@
+// kql/004_station_names_functions.kql
+// T048 · Station names in KQL. Contract: docs/data-contracts.md §4.
+//
+// Before this file: a OneLake shortcut in kqldb_citibike named station_scd2_sc, pointing at
+// lh_silver Tables/station_scd2, with query acceleration on. Make it in the KQL database UI:
+// New > OneLake shortcut > Microsoft OneLake > lh_silver > Tables > station_scd2, passthrough
+// identity, rename to station_scd2_sc, Accelerate on. A shortcut made with the generic OneLake
+// shortcuts REST API lands in the Shortcut folder but does not show up as a KQL external table
+// (checked Dec 6, 2026). In KQL a shortcut is an external table: external_table('station_scd2_sc').
+// The policy command below is idempotent, so it also fixes Hot to one year after a UI create.
+//
+// Why a shortcut and not a copy: the station history has one writer (nb_silver_station_scd2) and
+// one copy in OneLake; KQL reads it in place. Query acceleration indexes and caches the Delta files
+// inside the Eventhouse, so the join below runs at native-table speed instead of reading Parquet
+// from OneLake on every refresh of the dashboard (Microsoft Learn, "Query acceleration for OneLake
+// shortcuts", read Dec 6, 2026).
+
+.alter external table station_scd2_sc policy query_acceleration '{"IsEnabled": true, "Hot": "365.00:00:00"}'
+
+// Stations with no bike right now, installed and renting, with their current name from silver.
+// A station the history has not seen yet still shows, named by its id.
+.create-or-alter function with (folder = "stream", docstring = "Stations empty now (latest state), with names from station_scd2_sc (T048).")
+fn_stations_empty_now()
+{
+    let stations = external_table('station_scd2_sc')
+        | where is_current == true
+        | project station_id, station_name, short_name, region_id, latitude, longitude, capacity;
+    mv_station_status_latest
+    | where is_installed == true and is_renting == true and num_bikes_available == 0
+    | join kind = leftouter stations on station_id
+    | project station_id, station_name = coalesce(station_name, strcat("station ", station_id)), short_name, region_id,
+              latitude, longitude, capacity, num_docks_available, last_reported, poll_time
+}
+
+// Stations whose last 15 complete one-minute samples all had zero bikes, on weekdays between
+// 07:00-10:00 or 16:00-19:00 New York time. Activator watches this (T050): any row is an alert.
+.create-or-alter function with (folder = "stream", docstring = "Weekday rush-hour stations empty for the last 15 one-minute samples (T048, watched by T050).")
+fn_rush_hour_empty_15m()
+{
+    let now_ny = datetime_utc_to_local(now(), "America/New_York");
+    let h = hourofday(now_ny);
+    let weekday = dayofweek(now_ny) between (1d .. 5d);
+    let in_rush = weekday and ((h >= 7 and h < 10) or (h >= 16 and h < 19));
+    let window_end = bin(now(), 1m);
+    let stations = external_table('station_scd2_sc')
+        | where is_current == true
+        | project station_id, station_name, region_id;
+    station_status
+    | where in_rush
+    | where poll_time >= window_end - 15m and poll_time < window_end
+    | where is_installed == true and is_renting == true
+    | summarize samples = count_distinct(bin(poll_time, 1m)), max_bikes = max(num_bikes_available) by station_id
+    | where samples == 15 and max_bikes == 0
+    | join kind = leftouter stations on station_id
+    | project station_id, station_name = coalesce(station_name, strcat("station ", station_id)), region_id,
+              empty_minutes = samples, checked_until_utc = window_end
+}

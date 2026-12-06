@@ -81,12 +81,12 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 #### T048 · Station names in KQL through a shortcut with query acceleration
 - **Story:** US019
 - **ADO:** #88
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 5
 - **Depends on:** T039, T047
 - **DP-700:** 2.3, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-019, docs/data-contracts.md §4
 **Before starting (Dec 3, 2026).** The dev Eventstream `es_station_status` was stopped after T047's capacity reading. Start it first (`docs/runbooks/eventstream.md`, Stop and start) and leave it on through T049; T050 stops it.
 **Do**
@@ -95,37 +95,37 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 3. Bharat writes `fn_stations_empty_now()` joining `mv_station_status_latest` to current versions from the shortcut, and `fn_rush_hour_empty_15m()` as defined in the contract.
 4. Compare one query's time with acceleration on vs a second shortcut without it (then delete the second).
 **Acceptance**
-- [ ] Both functions return station names.
-- [ ] The accelerated vs plain timing is in the Result line.
-**Result:** —
+- [x] Both functions return station names.
+- [x] The accelerated vs plain timing is in the Result line.
+**Result:** Built in dev by Claude: accelerated OneLake shortcut station_scd2_sc (made in the KQL UI; a REST-made shortcut never shows up as a KQL external table), kql/004 policy (Hot 365 days, 100% accelerated), fn_stations_empty_now and fn_rush_hour_empty_15m. Names: 213 of 213 empty-now stations named; the rush-hour copy without the hour filter returned 168 of 168 named. Timing, 5 runs each of one join: plain external table median 0.492 s, accelerated 0.372 s (about 24% faster on 2,524 rows). Second table dropped.
 
 #### T049 · `rtd_citibike_live` Real-Time Dashboard
 - **Story:** US019
 - **ADO:** #89
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 5
 - **Depends on:** T048
 - **DP-700:** 2.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §4
 **Do**
 1. New item → Real-Time Dashboard → `rtd_citibike_live`, data source `kqldb_citibike`, auto refresh 1 minute.
 2. Tiles (Claude gives the exact query for each): stations empty now (count); map of empty stations (latitude/longitude); bikes available city-wide, last 6 hours (time chart); top 10 empty stations today (table); ingestion health (polls per minute).
 3. Commit the workspace.
 **Acceptance**
-- [ ] Five tiles render with live data; screenshot filed.
-**Result:** —
+- [x] Five tiles render with live data; screenshot filed.
+**Result:** Built in dev by Claude: rtd_citibike_live on kqldb_citibike, auto refresh 1 minute (live refresh off to save capacity). Five tiles render with live data: stations empty now (card, 215), bikes available city-wide last 6 hours (time chart, about 31,000), empty stations map, top 10 empty stations today (table, New York day), ingestion health (polls per minute, steady at 1).
 
 #### T050 · Activator: rush-hour empty-station alert
 - **Story:** US019
 - **ADO:** #90
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 5
 - **Depends on:** T014, T048, T067
 - **DP-700:** 3.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-016 (route from T014)
 **Do**
 1. Activator `act_citibike_alerts`, source: the `fn_rush_hour_empty_15m()` query on a 5-minute schedule.
@@ -134,9 +134,9 @@ As an operations lead, I want a live dashboard and an alert when a station stays
 4. Stop the dev Eventstream after this task (`docs/runbooks/eventstream.md`, Stop section); the prod one has been running since T079.
 **Note (T014, ADR-016).** Build `act_citibike_alerts` in a workspace with no Git link (`ws-citibike-prod`, or `ws-citibike-test` while testing), never in `ws-citibike-dev`: a rule's recipient is stored in the item definition and Git would carry it into the public repo. Pick the tenant admin user in the To box, never type an address. Add this rule's settings to `docs/runbooks/alert-rule.md` (written in T067). Settle in this task whether the source query can be read from another workspace.
 **Acceptance**
-- [ ] A real alert, with station names, reached Bharat; screenshot filed.
-- [ ] The temporary function is removed; the dev Eventstream is stopped.
-**Result:** —
+- [x] A real alert, with station names, reached Bharat; screenshot filed.
+- [x] The temporary function is removed; the dev Eventstream is stopped.
+**Result:** Built by Claude: rule rush_hour_empty in act_citibike_alerts (ws-citibike-test) on the kqs_citibike query in dev, every 5 minutes, email with stations and station_names. Cross-workspace works: the source query stays in dev, the rule in test. Test with the hour filter removed: email at 00:52 UTC listing 161 stations by name. Function restored from kql/004; dev Eventstream paused. Subject reset under Edit details, as in T067.
 
 ## FT17 · Cold path for history
 
