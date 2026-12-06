@@ -1,0 +1,106 @@
+{
+  "properties": {
+    "description": "Backfill (T066): pl_monthly_trips once per month from backfill_first_month to backfill_last_month (vl_citibike), one after another. Each child logs and alerts on its own.",
+    "activities": [
+      {
+        "type": "Lookup",
+        "typeProperties": {
+          "source": {
+            "type": "DataWarehouseSource",
+            "sqlReaderQuery": {
+              "type": "Expression",
+              "value": "@concat('EXEC ctl.usp_month_list @first_month = ''', pipeline().libraryVariables.vl_citibike_backfill_first_month, ''', @last_month = ''', pipeline().libraryVariables.vl_citibike_backfill_last_month, '''')"
+            },
+            "partitionOption": "None",
+            "queryTimeout": "02:00:00"
+          },
+          "datasetSettings": {
+            "type": "DataWarehouseTable",
+            "schema": [],
+            "linkedService": {
+              "name": "wh_gold",
+              "properties": {
+                "type": "DataWarehouse",
+                "typeProperties": {
+                  "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+                  "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+                  "workspaceId": "00000000-0000-0000-0000-000000000000"
+                },
+                "annotations": []
+              }
+            },
+            "annotations": []
+          },
+          "firstRowOnly": false
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "lkp_months",
+        "description": "The months to load, from ctl.usp_month_list with the library's backfill range.",
+        "dependsOn": []
+      },
+      {
+        "type": "ForEach",
+        "typeProperties": {
+          "isSequential": true,
+          "items": {
+            "value": "@activity('lkp_months').output.value",
+            "type": "Expression"
+          },
+          "activities": [
+            {
+              "type": "ExecutePipeline",
+              "typeProperties": {
+                "pipeline": {
+                  "referenceName": "015f490d-b445-87b1-478f-14ee0515d92c",
+                  "type": "PipelineReference"
+                },
+                "parameters": {
+                  "trip_month": {
+                    "value": "@item().trip_month",
+                    "type": "Expression"
+                  },
+                  "run_id": ""
+                },
+                "waitOnCompletion": true
+              },
+              "policy": {
+                "secureInput": false
+              },
+              "name": "ex_monthly_trips",
+              "description": "One full monthly run (ingest to checks) for this month.",
+              "dependsOn": []
+            }
+          ]
+        },
+        "name": "fe_months",
+        "description": "Sequential: the F4 runs one Spark session at a time, and months load in order.",
+        "dependsOn": [
+          {
+            "activity": "lkp_months",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      }
+    ],
+    "libraryVariables": {
+      "vl_citibike_backfill_first_month": {
+        "type": "String",
+        "variableName": "backfill_first_month",
+        "libraryName": "vl_citibike"
+      },
+      "vl_citibike_backfill_last_month": {
+        "type": "String",
+        "variableName": "backfill_last_month",
+        "libraryName": "vl_citibike"
+      }
+    }
+  }
+}

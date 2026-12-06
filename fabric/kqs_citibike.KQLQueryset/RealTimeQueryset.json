@@ -45,6 +45,12 @@
         "content": "// Ingestion health: rows landed per minute and the polls they make up. About 1 poll a minute is healthy; 0 means the stream stopped.\nstation_status\n| where ingest_time > ago(2h)\n| summarize rows = count(), stations = count_distinct(station_id) by minute = bin(ingest_time, 1m)\n| extend polls = round(todouble(rows) / stations, 2)\n| order by minute desc",
         "title": "q6_polls_per_minute",
         "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
+      },
+      {
+        "id": "5e44146d-e2f0-4332-8c6e-29b9b38b7adc",
+        "content": "fn_rush_hour_empty_15m() | summarize stations = count(), station_names = strcat_array(make_list(station_name, 25), \", \") | where stations > 0",
+        "title": "q7_rush_hour_alert",
+        "dataSourceId": "1a91ccbe-2067-4f96-8944-e795b4f378d5"
       }
     ]
   }

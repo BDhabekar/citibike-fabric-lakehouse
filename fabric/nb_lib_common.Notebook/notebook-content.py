@@ -886,6 +886,288 @@ def scd2_changes(current_df, snapshot_df, snapshot_ts):
 
 # CELL ********************
 
+# GBFS station_information into station_scd2 (T039): docs/sources.md §3, docs/data-contracts.md §3. Pure
+# functions, no storage, so CI tests them on a local Spark. nb_silver_station_scd2 reads bronze, calls these and
+# scd2_changes, and applies the actions with one MERGE per snapshot.
+
+GBFS_STATIONS_SOURCE_ID = "gbfs_station_information"
+
+# Explicit schema (docs/conventions.md §4): fields Lyft adds are ignored. Ids are read as text whatever their JSON
+# type; capacity as a long first, so a value too large for an int fails the cast check instead of wrapping.
+GBFS_STATIONS_SCHEMA = (
+    "data struct<stations: array<struct<station_id: string, short_name: string, name: string, region_id: string, "
+    "capacity: long, lat: double, lon: double>>>"
+)
+
+# Checked on the whole snapshot before scd2_changes: one bad station rejects the file and station_scd2 keeps what
+# it had (a version opened from a broken row would live for ever; there is no station quarantine, card T039).
+STATION_SNAPSHOT_RULES = [
+    {"name": "station_id_present", "severity": "error",
+     "condition": "station_id IS NOT NULL AND trim(station_id) <> ''",
+     "threshold_pct": 0, "reason": "station_id missing or blank in data.stations[]"},
+    {"name": "station_id_unique", "severity": "error", "condition": "_rows_for_station = 1",
+     "threshold_pct": 0, "reason": "station_id appears more than once in the file"},
+    {"name": "station_name_present", "severity": "error",
+     "condition": "station_name IS NOT NULL AND trim(station_name) <> ''",
+     "threshold_pct": 0, "reason": "name missing or blank"},
+    {"name": "coordinates_valid", "severity": "error",
+     "condition": "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180",
+     "threshold_pct": 0, "reason": "lat or lon missing or out of range"},
+    {"name": "capacity_valid", "severity": "error",
+     "condition": "_capacity_raw IS NULL OR (_capacity_raw BETWEEN 0 AND 2147483647)",
+     "threshold_pct": 0, "reason": "capacity negative or too large"},
+]
+
+# The checks of the contract on the table after each MERGE (docs/data-contracts.md §3, station_scd2): all error.
+# A station closed as missing has no current version (ADR-011), so the first check is "at most one".
+STATION_SCD2_CHECKS = ("at_most_one_current_per_station", "no_overlapping_windows", "valid_from_before_valid_to")
+
+
+def gbfs_snapshots_after(bronze_gbfs, source_id, after_seconds=None):
+    """The bronze_gbfs files of one GBFS source not yet applied, one per feed last_updated, oldest first.
+
+    Returns a list of Row(feed_last_updated, payload, _source_file). A file is not yet applied when its
+    feed_last_updated is later than after_seconds (None = everything). Two files with the same last_updated hold
+    the same feed version: the one ingested last is kept (then the larger _source_file), so the pick is the same
+    on every run. ValueError when a file of the source has no feed_last_updated (its order would be unknown).
+    """
+    _require_columns(bronze_gbfs, _GBFS_SNAPSHOT_COLUMNS, "gbfs_snapshots_after")
+    rows = bronze_gbfs.filter(F.col("source_id") == F.lit(source_id))
+    undated = rows.filter(F.col("feed_last_updated").isNull()).select("_source_file").limit(3).collect()
+    if undated:
+        names = ", ".join(r["_source_file"] for r in undated)
+        raise ValueError(f"{source_id} file(s) without feed_last_updated cannot be ordered: {names}")
+    if after_seconds is not None:
+        if isinstance(after_seconds, bool) or not isinstance(after_seconds, int):
+            raise TypeError(f"after_seconds must be Unix seconds (int) or None, got {_preview(after_seconds)}")
+        rows = rows.filter(F.col("feed_last_updated") > F.lit(after_seconds))
+    newest_per_version = Window.partitionBy("feed_last_updated").orderBy(
+        F.col("_ingest_ts").desc(), F.col("_source_file").desc())
+    return (
+        rows.withColumn("_pick", F.row_number().over(newest_per_version))
+        .filter("_pick = 1")
+        .select("feed_last_updated", "payload", "_source_file")
+        .orderBy("feed_last_updated")
+        .collect()
+    )
+
+
+def explode_gbfs_stations(snapshot):
+    """bronze_gbfs station_information rows -> one row per entry of data.stations[].
+
+    Returns station_id, short_name, station_name, region_id, capacity (int), latitude, longitude (as the feed
+    wrote them; scd2_changes rounds), _capacity_raw (the long read, for the capacity check), _source_file. No
+    trim, filter or de-duplication, so check_station_snapshot sees a bad or repeated station. A payload that is not
+    JSON or has no data.stations gives no rows.
+    """
+    _require_columns(snapshot, ("payload", "_source_file"), "explode_gbfs_stations")
+    parsed = F.from_json(F.col("payload"), GBFS_STATIONS_SCHEMA)
+    s = F.col("_station")
+    return snapshot.select(F.explode(parsed["data"]["stations"]).alias("_station"), "_source_file").select(
+        s["station_id"].alias("station_id"),
+        s["short_name"].alias("short_name"),
+        s["name"].alias("station_name"),
+        s["region_id"].alias("region_id"),
+        F.when(s["capacity"].between(0, 2147483647), s["capacity"].cast("int")).alias("capacity"),
+        s["lat"].alias("latitude"),
+        s["lon"].alias("longitude"),
+        s["capacity"].alias("_capacity_raw"),
+        "_source_file",
+    )
+
+
+def check_station_snapshot(stations):
+    """Run STATION_SNAPSHOT_RULES over one snapshot's stations (explode_gbfs_stations' columns); return the results.
+
+    Pass them to raise_if_failed before scd2_changes.
+    """
+    _require_columns(stations, ("station_id", "station_name", "latitude", "longitude", "_capacity_raw"),
+                     "check_station_snapshot")
+    counted = stations.withColumn("_rows_for_station", F.count(F.lit(1)).over(Window.partitionBy("station_id")))
+    _good, _bad, results = apply_rules(counted, STATION_SNAPSHOT_RULES, table="station_scd2")
+    return results
+
+
+def scd2_applied_through(history):
+    """Unix seconds of the latest version boundary in station_scd2 (a later valid_from or a closing valid_to),
+    or None when the table holds only first versions or nothing. Snapshots up to it are already applied; a later
+    snapshot that changed nothing left no boundary, so it is read again and gives no actions."""
+    _require_columns(history, ("valid_from_utc", "valid_to_utc"), "scd2_applied_through")
+    first, open_end = scd2_first_valid_from(), scd2_open_valid_to()
+    boundary = history.select(
+        F.greatest(
+            F.max(F.when(F.col("valid_from_utc") > first, F.unix_seconds("valid_from_utc"))),
+            F.max(F.when(F.col("valid_to_utc") < open_end, F.unix_seconds("valid_to_utc"))),
+        ).alias("through")
+    ).first()["through"]
+    return None if boundary is None else int(boundary)
+
+
+def station_scd2_check_counts(history):
+    """{check: failing count} for STATION_SCD2_CHECKS over station_scd2: station ids with more than one current
+    version, versions that overlap the next version of their station, and windows that do not run forward."""
+    _require_columns(history, ("station_id", "valid_from_utc", "valid_to_utc", "is_current"), "station_scd2_check_counts")
+    by_station = Window.partitionBy("station_id").orderBy("valid_from_utc", "valid_to_utc")
+    per_station = history.groupBy("station_id").agg(F.sum(F.col("is_current").cast("int")).alias("current"))
+    windows = history.withColumn("_next_from", F.lead("valid_from_utc").over(by_station))
+    return {
+        "at_most_one_current_per_station": per_station.filter("current > 1").count(),
+        "no_overlapping_windows": windows.filter("_next_from IS NOT NULL AND _next_from < valid_to_utc").count(),
+        "valid_from_before_valid_to": history.filter("NOT (valid_from_utc < valid_to_utc)").count(),
+    }
+
+
+def station_scd2_results(history):
+    """STATION_SCD2_CHECKS as apply_rules-style result dicts (error, 0%) for exit_payload and raise_if_failed."""
+    counts = station_scd2_check_counts(history)
+    rows = history.count()
+    return [
+        {"table": "station_scd2", "rule": name, "severity": "error", "rows_checked": rows,
+         "rows_failed": counts[name], "threshold_pct": 0, "passed": counts[name] == 0}
+        for name in STATION_SCD2_CHECKS
+    ]
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
+# Trips silver (T041, T042): docs/data-contracts.md §3 (trips), ADR-009 (UTC stored, New York local computed in
+# Spark), docs/sources.md §4. Pure functions, no storage, so CI tests them on a local Spark.
+
+TRIP_SOURCE_COLUMNS = (
+    "ride_id", "rideable_type", "started_at", "ended_at", "start_station_name", "start_station_id",
+    "end_station_name", "end_station_id", "start_lat", "start_lng", "end_lat", "end_lng", "member_casual",
+)
+SILVER_TRIP_COLUMNS = (
+    "ride_id", "rideable_type", "member_type", "started_at_local", "ended_at_local", "started_at_utc",
+    "ended_at_utc", "start_hour_utc", "trip_date_local", "start_hour_local", "duration_sec",
+    "start_station_short_name", "end_station_short_name", "start_station_name", "end_station_name",
+    "start_lat", "start_lng", "end_lat", "end_lng", "is_round_trip", "has_end_station", "trip_month", "_source_file",
+)
+TRIP_TIME_ZONE = "America/New_York"
+# T015 saw "yyyy-MM-dd HH:mm:ss.SSS"; the fraction is optional so a whole-second value still parses.
+TRIP_TIMESTAMP_FORMAT = "yyyy-MM-dd HH:mm:ss[.SSS]"
+KNOWN_RIDEABLE_TYPES = ("classic_bike", "electric_bike")
+TRIP_MIN_SECONDS, TRIP_MAX_SECONDS = 60, 86400
+
+
+def trip_rules(max_reject_pct):
+    """The contract's rules for trips, in order (the first error rule a row fails names it in quarantine).
+
+    ride_id must be there on every row (0%); the row rules allow max_reject_pct (vl_citibike dq_max_reject_pct)
+    before the run fails; the two warn rules only count.
+    """
+    pct = float(max_reject_pct)
+    return [
+        {"name": "ride_id_present", "severity": "error", "condition": "ride_id IS NOT NULL",
+         "threshold_pct": 0, "reason": "ride_id missing or blank"},
+        {"name": "started_at_parseable", "severity": "error", "condition": "started_at_local IS NOT NULL",
+         "threshold_pct": pct, "reason": "started_at missing or not yyyy-MM-dd HH:mm:ss[.SSS]"},
+        {"name": "ended_at_parseable", "severity": "error", "condition": "ended_at_local IS NOT NULL",
+         "threshold_pct": pct, "reason": "ended_at missing or not yyyy-MM-dd HH:mm:ss[.SSS]"},
+        {"name": "end_not_before_start", "severity": "error", "condition": "ended_at_utc >= started_at_utc",
+         "threshold_pct": pct, "reason": "ended_at is before started_at"},
+        {"name": "duration_in_range", "severity": "error",
+         "condition": f"duration_sec BETWEEN {TRIP_MIN_SECONDS} AND {TRIP_MAX_SECONDS}",
+         "threshold_pct": pct, "reason": f"duration outside {TRIP_MIN_SECONDS} to {TRIP_MAX_SECONDS} seconds"},
+        {"name": "member_type_known", "severity": "error", "condition": "member_type IN ('member', 'casual')",
+         "threshold_pct": pct, "reason": "member_casual is not member or casual"},
+        {"name": "rideable_type_known", "severity": "warn",
+         "condition": "rideable_type IN (" + ", ".join(f"'{t}'" for t in KNOWN_RIDEABLE_TYPES) + ")",
+         "threshold_pct": 100, "reason": "rideable_type not in the known list"},
+        {"name": "start_station_present", "severity": "warn", "condition": "start_station_short_name IS NOT NULL",
+         "threshold_pct": 100, "reason": "start station empty"},
+    ]
+
+
+def _blank_to_null(name):
+    return F.when(F.trim(F.col(name)) != "", F.trim(F.col(name)))
+
+
+def dedupe_trips(bronze_trips):
+    """One row per ride_id: a repeated ride_id keeps the row from the lexically last _source_file (then the larger
+    raw values, so the pick is the same on every run). Rows with no ride_id are all kept, for the rules to reject.
+    Returns (deduped_df, dropped_rows_df)."""
+    _require_columns(bronze_trips, (*TRIP_SOURCE_COLUMNS, "trip_month", "_source_file"), "dedupe_trips")
+    order = [F.col("_source_file").desc(), *[F.col(c).desc_nulls_last() for c in TRIP_SOURCE_COLUMNS[1:]]]
+    keyed = bronze_trips.withColumn("_ride_key", _blank_to_null("ride_id"))
+    ranked = keyed.withColumn(
+        "_copy", F.when(F.col("_ride_key").isNull(), F.lit(1)).otherwise(
+            F.row_number().over(Window.partitionBy("_ride_key").orderBy(*order))))
+    kept = ranked.filter("_copy = 1").drop("_copy", "_ride_key")
+    dropped = ranked.filter("_copy > 1").drop("_copy", "_ride_key")
+    return kept, dropped
+
+
+def shape_trips(bronze_trips):
+    """bronze_trips rows (13 text columns + trip_month + lineage) -> the bronze columns plus every contract column.
+
+    Times are New York local in the CSV: parsed with TRIP_TIMESTAMP_FORMAT (unparseable = null), then
+    to_utc_timestamp(..., 'America/New_York'); duration_sec from the UTC instants, so a ride across a clock change
+    is timed correctly. Blank text becomes null; coordinates that are not numbers become null. The raw columns are
+    kept (prefixed _raw_ where a contract column takes the name) so a rejected row is quarantined as it arrived.
+    """
+    _require_columns(bronze_trips, (*TRIP_SOURCE_COLUMNS, "trip_month", "_source_file"), "shape_trips")
+    raw_renamed = {c: f"_raw_{c}" for c in ("ride_id", "rideable_type", "start_station_name", "end_station_name",
+                                            "start_lat", "start_lng", "end_lat", "end_lng")}
+    df = bronze_trips.withColumnsRenamed(raw_renamed)
+    started_local = F.try_to_timestamp(F.trim(F.col("started_at")), F.lit(TRIP_TIMESTAMP_FORMAT))
+    ended_local = F.try_to_timestamp(F.trim(F.col("ended_at")), F.lit(TRIP_TIMESTAMP_FORMAT))
+    df = df.withColumns({
+        "ride_id": _blank_to_null("_raw_ride_id"),
+        "rideable_type": F.lower(_blank_to_null("_raw_rideable_type")),
+        "member_type": F.lower(_blank_to_null("member_casual")),
+        "started_at_local": started_local,
+        "ended_at_local": ended_local,
+        "start_station_short_name": _blank_to_null("start_station_id"),
+        "end_station_short_name": _blank_to_null("end_station_id"),
+        "start_station_name": _blank_to_null("_raw_start_station_name"),
+        "end_station_name": _blank_to_null("_raw_end_station_name"),
+        **{c: F.expr(f"try_cast(trim(_raw_{c}) AS DOUBLE)") for c in ("start_lat", "start_lng", "end_lat", "end_lng")},
+    })
+    df = df.withColumns({
+        "started_at_utc": F.to_utc_timestamp("started_at_local", TRIP_TIME_ZONE),
+        "ended_at_utc": F.to_utc_timestamp("ended_at_local", TRIP_TIME_ZONE),
+    })
+    return df.withColumns({
+        "start_hour_utc": F.date_trunc("hour", "started_at_utc"),
+        "trip_date_local": F.to_date("started_at_local"),
+        "start_hour_local": F.hour("started_at_local"),
+        "duration_sec": (F.unix_seconds("ended_at_utc") - F.unix_seconds("started_at_utc")).cast("int"),
+        "is_round_trip": F.coalesce(F.col("start_station_short_name") == F.col("end_station_short_name"), F.lit(False)),
+        "has_end_station": F.col("end_station_short_name").isNotNull(),
+    })
+
+
+def trip_contract_frame(shaped):
+    """The good rows of shape_trips in contract order and types (no _updated_ts; the writer stamps it)."""
+    return shaped.select(*SILVER_TRIP_COLUMNS)
+
+
+def trip_quarantine_frame(bad):
+    """The bad rows of apply_rules as they arrived from bronze: the 13 source columns, trip_month, the bronze
+    lineage and dq_rule / dq_reason (quarantine_frame then makes them strings and adds this run's id)."""
+    back = {f"_raw_{c}": c for c in ("ride_id", "rideable_type", "start_station_name", "end_station_name",
+                                     "start_lat", "start_lng", "end_lat", "end_lng")}
+    lineage = [c for c in ("_source_file", "_ingest_ts", "_run_id") if c in bad.columns]
+    return bad.select(*[F.col(k).alias(v) for k, v in back.items()], *[c for c in TRIP_SOURCE_COLUMNS if c not in back.values()],
+                      "trip_month", *lineage, "dq_rule", "dq_reason").select(
+        *TRIP_SOURCE_COLUMNS, "trip_month", *lineage, "dq_rule", "dq_reason")
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }
+
+# CELL ********************
+
 # Rebinding a deployed pipeline to its own stage's warehouse (ADR-034, T078).
 ZERO_WORKSPACE_ID = "00000000-0000-0000-0000-000000000000"
 

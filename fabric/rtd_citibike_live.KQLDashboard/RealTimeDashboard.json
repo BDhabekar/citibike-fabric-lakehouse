@@ -1,0 +1,253 @@
+{
+  "schema_version": 93,
+  "flavor": "RTDashboard_Regular",
+  "changeDetection": {
+    "kind": "manualUpdates"
+  },
+  "tiles": [
+    {
+      "id": "e6ecc4a9-6ef5-4f77-a9c4-333a3aaf5da2",
+      "title": "Stations empty now",
+      "visualType": "card",
+      "pageId": "0fe2f125-3b17-4292-abb4-96e028b8995c",
+      "layout": {
+        "x": 0,
+        "y": 0,
+        "width": 5,
+        "height": 5
+      },
+      "queryRef": {
+        "kind": "query",
+        "queryId": "57a3a3cc-b5b3-4703-b65f-8bc40ab751a1"
+      },
+      "visualOptions": {
+        "multiStat__textSize": "auto",
+        "multiStat__valueColumn": null,
+        "colorRulesDisabled": true,
+        "colorRules": [],
+        "colorStyle": "light",
+        "crossFilterDisabled": false,
+        "drillthroughDisabled": false,
+        "crossFilter": [],
+        "drillthrough": []
+      }
+    },
+    {
+      "id": "e0a17e20-5455-4eb9-a5f7-4b4cffe73d6c",
+      "title": "Bikes available city-wide, last 6 hours",
+      "visualType": "timechart",
+      "pageId": "0fe2f125-3b17-4292-abb4-96e028b8995c",
+      "layout": {
+        "x": 5,
+        "y": 0,
+        "width": 19,
+        "height": 5
+      },
+      "queryRef": {
+        "kind": "query",
+        "queryId": "95562ac1-7ed1-44fb-bc5d-fe188d4731ee"
+      },
+      "visualOptions": {
+        "hideLegend": true,
+        "xColumn": null,
+        "yColumns": null,
+        "seriesColumns": null,
+        "xAxisScale": "linear",
+        "yAxisMinimumValue": null,
+        "selectedDataOnLoad": {
+          "all": true,
+          "limit": 10
+        },
+        "dataPointsTooltip": {
+          "all": false,
+          "limit": 1
+        },
+        "crossFilterDisabled": false,
+        "drillthroughDisabled": false,
+        "crossFilter": [],
+        "drillthrough": []
+      }
+    },
+    {
+      "id": "1b000eb8-ceca-4e1c-934e-353c3d57e4f3",
+      "title": "Empty stations now (map)",
+      "visualType": "map",
+      "pageId": "0fe2f125-3b17-4292-abb4-96e028b8995c",
+      "layout": {
+        "x": 0,
+        "y": 5,
+        "width": 12,
+        "height": 10
+      },
+      "queryRef": {
+        "kind": "query",
+        "queryId": "647ab887-fa06-4154-99ce-ab29adcea702"
+      },
+      "visualOptions": {
+        "map__type": "bubble",
+        "map__latitudeColumn": "latitude",
+        "map__longitudeColumn": "longitude",
+        "map__labelColumn": "station_name",
+        "map__sizeColumn": null,
+        "map__sizeDisabled": true,
+        "map__geoType": "numeric",
+        "map__geoPointColumn": null,
+        "crossFilterDisabled": false,
+        "drillthroughDisabled": false,
+        "crossFilter": [],
+        "drillthrough": []
+      }
+    },
+    {
+      "id": "094baee5-f2f3-4690-82bd-ed437d34f406",
+      "title": "Top 10 empty stations today (New York day)",
+      "visualType": "table",
+      "pageId": "0fe2f125-3b17-4292-abb4-96e028b8995c",
+      "layout": {
+        "x": 12,
+        "y": 5,
+        "width": 12,
+        "height": 10
+      },
+      "queryRef": {
+        "kind": "query",
+        "queryId": "5be0bb88-3671-40a2-9469-21a01b9aaab9"
+      },
+      "visualOptions": {
+        "table__enableRenderLinks": true,
+        "table__renderLinks": [],
+        "colorRulesDisabled": true,
+        "colorRules": [],
+        "colorStyle": "light",
+        "crossFilterDisabled": false,
+        "drillthroughDisabled": false,
+        "crossFilter": [],
+        "drillthrough": []
+      }
+    },
+    {
+      "id": "7dd4895a-da25-4c7f-bea4-0bc08f08c275",
+      "title": "Ingestion health: polls per minute, last 2 hours",
+      "visualType": "timechart",
+      "pageId": "0fe2f125-3b17-4292-abb4-96e028b8995c",
+      "layout": {
+        "x": 0,
+        "y": 15,
+        "width": 24,
+        "height": 5
+      },
+      "queryRef": {
+        "kind": "query",
+        "queryId": "cd548270-5e8f-4d38-84bc-ca45ae1cd944"
+      },
+      "visualOptions": {
+        "hideLegend": false,
+        "xColumn": null,
+        "yColumns": null,
+        "seriesColumns": null,
+        "xAxisScale": "linear",
+        "selectedDataOnLoad": {
+          "all": true,
+          "limit": 10
+        },
+        "dataPointsTooltip": {
+          "all": false,
+          "limit": 1
+        },
+        "crossFilterDisabled": false,
+        "drillthroughDisabled": false,
+        "crossFilter": [],
+        "drillthrough": []
+      }
+    }
+  ],
+  "baseQueries": [],
+  "parameters": [
+    {
+      "kind": "duration",
+      "id": "62277f5e-fcde-46bc-a7c1-2a169a9132b1",
+      "displayName": "Time range",
+      "description": "",
+      "beginVariableName": "_startTime",
+      "endVariableName": "_endTime",
+      "defaultValue": {
+        "kind": "dynamic",
+        "count": 1,
+        "unit": "hours"
+      },
+      "showOnPages": {
+        "kind": "all"
+      }
+    }
+  ],
+  "dataSources": [
+    {
+      "kind": "kusto-trident",
+      "clusterUri": "",
+      "name": "kqldb_citibike",
+      "databaseArtifactId": "3937c388-620d-461c-956c-d3be94d5f424",
+      "database": "94d5f424-d3be-956c-461c-620d3937c388",
+      "workspace": "00000000-0000-0000-0000-000000000000",
+      "id": "3bcebe7f-9795-41a6-8014-5b7ecf3c69b8"
+    }
+  ],
+  "pages": [
+    {
+      "name": "Page 1",
+      "id": "0fe2f125-3b17-4292-abb4-96e028b8995c"
+    }
+  ],
+  "queries": [
+    {
+      "dataSource": {
+        "kind": "inline",
+        "dataSourceId": "3bcebe7f-9795-41a6-8014-5b7ecf3c69b8"
+      },
+      "text": "fn_stations_empty_now()\n| summarize stations_empty = count()",
+      "id": "57a3a3cc-b5b3-4703-b65f-8bc40ab751a1",
+      "usedVariables": []
+    },
+    {
+      "dataSource": {
+        "kind": "inline",
+        "dataSourceId": "3bcebe7f-9795-41a6-8014-5b7ecf3c69b8"
+      },
+      "text": "station_status\n| where poll_time > ago(6h)\n| summarize arg_max(poll_time, num_bikes_available) by station_id, t = bin(poll_time, 5m)\n| summarize bikes_available = sum(num_bikes_available) by t\n| order by t asc",
+      "id": "95562ac1-7ed1-44fb-bc5d-fe188d4731ee",
+      "usedVariables": []
+    },
+    {
+      "dataSource": {
+        "kind": "inline",
+        "dataSourceId": "3bcebe7f-9795-41a6-8014-5b7ecf3c69b8"
+      },
+      "text": "fn_stations_empty_now()\n| where isnotempty(latitude) and isnotempty(longitude)\n| project station_name, latitude, longitude, capacity",
+      "id": "647ab887-fa06-4154-99ce-ab29adcea702",
+      "usedVariables": []
+    },
+    {
+      "dataSource": {
+        "kind": "inline",
+        "dataSourceId": "3bcebe7f-9795-41a6-8014-5b7ecf3c69b8"
+      },
+      "text": "let day_start = datetime_local_to_utc(startofday(datetime_utc_to_local(now(), 'America/New_York')), 'America/New_York');\nlet stations = external_table('station_scd2_sc') | where is_current == true | project station_id, station_name, region_id;\nstation_status\n| where poll_time >= day_start\n| where is_installed == true and is_renting == true\n| summarize empty_minutes = count_distinctif(bin(poll_time, 1m), num_bikes_available == 0) by station_id\n| top 10 by empty_minutes desc\n| join kind = leftouter stations on station_id\n| project station_name = coalesce(station_name, strcat('station ', station_id)), region_id, empty_minutes\n| order by empty_minutes desc",
+      "id": "5be0bb88-3671-40a2-9469-21a01b9aaab9",
+      "usedVariables": []
+    },
+    {
+      "dataSource": {
+        "kind": "inline",
+        "dataSourceId": "3bcebe7f-9795-41a6-8014-5b7ecf3c69b8"
+      },
+      "text": "station_status\n| where poll_time > ago(2h)\n| summarize polls = count_distinct(poll_time) by t = bin(poll_time, 1m)\n| order by t asc",
+      "id": "cd548270-5e8f-4d38-84bc-ca45ae1cd944",
+      "usedVariables": []
+    }
+  ],
+  "embeddedApps": [],
+  "autoRefresh": {
+    "enabled": true,
+    "defaultInterval": "1m",
+    "minInterval": "30s"
+  }
+}

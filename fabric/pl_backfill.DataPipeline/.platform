@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "DataPipeline",
+    "displayName": "pl_backfill",
+    "description": "Backfill: pl_monthly_trips once per month in the library's range (T066)."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "e83c2276-ee37-949f-4901-b8552763b75d"
+  }
+}

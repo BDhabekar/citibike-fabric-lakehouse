@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "KQLDashboard",
+    "displayName": "rtd_citibike_live",
+    "description": "rtd_citibike_live"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "7eb61982-cd3c-8491-4736-0d96338504ed"
+  }
+}
