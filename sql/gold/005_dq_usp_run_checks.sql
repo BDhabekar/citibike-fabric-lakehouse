@@ -21,8 +21,20 @@
 --     run whose weather has stopped arriving for longer than the window.
 --   * weather_hour_key_unique (error, 0%): hour_utc appears once in dim.weather_hour.
 --   * date_key_unique (error, 0%): date_key appears once in dim.date.
--- Scope 'monthly' and the station checks come with T065 (pass C); the station-hour checks
--- with T060 (version 1.1).
+-- Scope 'monthly' (T065, pass C), for one @trip_month:
+--   * trip_reconciles_with_silver (error, 0%): every silver ride of the month is in fact.trip
+--     and every fact.trip ride of the month is in silver. rows_checked is silver's rides;
+--     rows_failed is the rides missing from gold plus the gold rides silver does not have.
+--     A month silver does not hold fails with 0 of 0, as the weather guard does.
+--   * trip_key_unique (error, 0%): ride_id appears once in fact.trip for the month.
+--   * trip_station_keys_exist (error, 0%): start and end station keys of the month's rides
+--     are all in dim.station (the unknown member -1 is in it).
+--   * trip_start_station_known (warn, 5%): rides whose start station is the unknown member.
+--     T043 measured 2.6% for 2026-04 (stations removed before the first GBFS snapshot);
+--     above 5% means the feed or the join changed.
+--   * station_key_unique (error, 0%): station_version_key appears once in dim.station.
+--   * station_one_current_version (error, 0%): no station_id has two current versions.
+-- The station-hour checks come with T060 (version 1.1).
 --
 -- Points to say about it:
 --   * Every check is one INSERT ... SELECT into ctl.dq_result stamped with the same
@@ -40,7 +52,7 @@
 --     ctl.dq_result and rpt.v_pipeline_health counts it.
 --   * Errors: 50120 @run_id missing, 50121 unknown scope, 50122 an error check failed (the
 --     message lists each failed check with its counts), 50123 only one window end given,
---     50124 the window is empty or reversed.
+--     50124 the window is empty or reversed, 50125 the monthly scope without a YYYYMM @trip_month.
 --
 -- CREATE OR ALTER must be the first statement of its batch, so this file has no
 -- wrong-warehouse guard. Run it in a query tab opened from wh_gold.
@@ -49,15 +61,18 @@ CREATE OR ALTER PROCEDURE dq.usp_run_checks
     @run_id    varchar(64),
     @scope     varchar(20),
     @from_utc  datetime2(6) = NULL,
-    @to_utc    datetime2(6) = NULL
+    @to_utc    datetime2(6) = NULL,
+    @trip_month char(6)     = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
 
     IF @run_id IS NULL OR LEN(LTRIM(RTRIM(@run_id))) = 0
         THROW 50120, N'@run_id is required.', 1;
-    IF @scope IS NULL OR @scope NOT IN ('daily')
-        THROW 50121, N'@scope must be daily (monthly comes with T065).', 1;
+    IF @scope IS NULL OR @scope NOT IN ('daily', 'monthly')
+        THROW 50121, N'@scope must be daily or monthly.', 1;
+    IF @scope = 'monthly' AND (@trip_month IS NULL OR @trip_month NOT LIKE '[0-9][0-9][0-9][0-9][0-1][0-9]')
+        THROW 50125, N'The monthly scope needs @trip_month as YYYYMM.', 1;
     IF (@from_utc IS NULL AND @to_utc IS NOT NULL) OR (@from_utc IS NOT NULL AND @to_utc IS NULL)
         THROW 50123, N'@from_utc and @to_utc go together: give both or neither.', 1;
     IF @from_utc >= @to_utc
@@ -66,87 +81,152 @@ BEGIN
     DECLARE @checked_at datetime2(6) = CAST(SYSUTCDATETIME() AS datetime2(6));
     DECLARE @window_from datetime2(6) = @from_utc;
     DECLARE @window_to   datetime2(6) = @to_utc;
+    DECLARE @empty_window bit = 0;
 
-    -- No window given: gold's own hours, first to last, as a half-open window.
-    IF @window_from IS NULL
-        SELECT @window_from = MIN(hour_utc), @window_to = DATEADD(hour, 1, MAX(hour_utc))
-          FROM dim.weather_hour;
+    IF @scope = 'daily'
+    BEGIN
+        -- No window given: gold's own hours, first to last, as a half-open window.
+        IF @window_from IS NULL
+            SELECT @window_from = MIN(hour_utc), @window_to = DATEADD(hour, 1, MAX(hour_utc))
+              FROM dim.weather_hour;
 
-    -- Silver is counted in one dynamic batch (ADR-033): all its hours, the hours in the
-    -- window, those missing from gold, and gold hours silver does not have. A NULL window
-    -- (gold empty, no window given) matches no silver hour.
-    DECLARE @silver_total int, @silver_in_window int, @missing_in_gold int, @extra_in_gold int;
-    DECLARE @silver_counts nvarchar(max) = N'
-        SELECT @silver_total = COUNT(*)
-          FROM lh_silver.dbo.weather_hourly;
-        SELECT @silver_in_window = COUNT(*)
-          FROM lh_silver.dbo.weather_hourly AS s
-         WHERE s.hour_utc >= @window_from
-           AND s.hour_utc <  @window_to;
-        SELECT @missing_in_gold = COUNT(*)
-          FROM lh_silver.dbo.weather_hourly AS s
-         WHERE s.hour_utc >= @window_from
-           AND s.hour_utc <  @window_to
-           AND NOT EXISTS (SELECT 1 FROM dim.weather_hour AS g
-                            WHERE g.hour_utc = s.hour_utc);
-        SELECT @extra_in_gold = COUNT(*)
-          FROM dim.weather_hour AS g
-         WHERE NOT EXISTS (SELECT 1 FROM lh_silver.dbo.weather_hourly AS s
-                            WHERE s.hour_utc = g.hour_utc);';
+        -- Silver is counted in one dynamic batch (ADR-033): all its hours, the hours in the
+        -- window, those missing from gold, and gold hours silver does not have. A NULL window
+        -- (gold empty, no window given) matches no silver hour.
+        DECLARE @silver_total int, @silver_in_window int, @missing_in_gold int, @extra_in_gold int;
+        DECLARE @silver_counts nvarchar(max) = N'
+            SELECT @silver_total = COUNT(*)
+              FROM lh_silver.dbo.weather_hourly;
+            SELECT @silver_in_window = COUNT(*)
+              FROM lh_silver.dbo.weather_hourly AS s
+             WHERE s.hour_utc >= @window_from
+               AND s.hour_utc <  @window_to;
+            SELECT @missing_in_gold = COUNT(*)
+              FROM lh_silver.dbo.weather_hourly AS s
+             WHERE s.hour_utc >= @window_from
+               AND s.hour_utc <  @window_to
+               AND NOT EXISTS (SELECT 1 FROM dim.weather_hour AS g
+                                WHERE g.hour_utc = s.hour_utc);
+            SELECT @extra_in_gold = COUNT(*)
+              FROM dim.weather_hour AS g
+             WHERE NOT EXISTS (SELECT 1 FROM lh_silver.dbo.weather_hourly AS s
+                                WHERE s.hour_utc = g.hour_utc);';
 
-    EXEC sp_executesql @silver_counts,
-         N'@window_from datetime2(6), @window_to datetime2(6), @silver_total int OUTPUT, @silver_in_window int OUTPUT, @missing_in_gold int OUTPUT, @extra_in_gold int OUTPUT',
-         @window_from = @window_from, @window_to = @window_to,
-         @silver_total = @silver_total OUTPUT,
-         @silver_in_window = @silver_in_window OUTPUT,
-         @missing_in_gold = @missing_in_gold OUTPUT,
-         @extra_in_gold = @extra_in_gold OUTPUT;
+        EXEC sp_executesql @silver_counts,
+             N'@window_from datetime2(6), @window_to datetime2(6), @silver_total int OUTPUT, @silver_in_window int OUTPUT, @missing_in_gold int OUTPUT, @extra_in_gold int OUTPUT',
+             @window_from = @window_from, @window_to = @window_to,
+             @silver_total = @silver_total OUTPUT,
+             @silver_in_window = @silver_in_window OUTPUT,
+             @missing_in_gold = @missing_in_gold OUTPUT,
+             @extra_in_gold = @extra_in_gold OUTPUT;
 
-    -- ADR-036: an empty window while silver has rows proves nothing, so it fails.
-    DECLARE @empty_window bit = CASE WHEN @silver_in_window = 0 AND @silver_total > 0 THEN 1 ELSE 0 END;
+        -- ADR-036: an empty window while silver has rows proves nothing, so it fails.
+        SET @empty_window = CASE WHEN @silver_in_window = 0 AND @silver_total > 0 THEN 1 ELSE 0 END;
 
-    -- weather_hour_reconciles_with_silver
-    INSERT INTO ctl.dq_result
-        (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
-         fail_pct, threshold_pct, passed, checked_at_utc)
-    SELECT @run_id, 'gold', 'dim.weather_hour', 'weather_hour_reconciles_with_silver', 'error',
-           c.rows_checked, c.rows_failed,
-           CASE WHEN c.rows_checked = 0 THEN 0
-                ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
-           0,
-           CASE WHEN @empty_window = 1 THEN 0
-                WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
-           @checked_at
-      FROM (SELECT @silver_in_window                   AS rows_checked,
-                   @missing_in_gold + @extra_in_gold   AS rows_failed) AS c;
+        -- weather_hour_reconciles_with_silver
+        INSERT INTO ctl.dq_result
+            (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
+             fail_pct, threshold_pct, passed, checked_at_utc)
+        SELECT @run_id, 'gold', 'dim.weather_hour', 'weather_hour_reconciles_with_silver', 'error',
+               c.rows_checked, c.rows_failed,
+               CASE WHEN c.rows_checked = 0 THEN 0
+                    ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
+               0,
+               CASE WHEN @empty_window = 1 THEN 0
+                    WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
+               @checked_at
+          FROM (SELECT @silver_in_window                   AS rows_checked,
+                       @missing_in_gold + @extra_in_gold   AS rows_failed) AS c;
 
-    -- weather_hour_key_unique
-    INSERT INTO ctl.dq_result
-        (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
-         fail_pct, threshold_pct, passed, checked_at_utc)
-    SELECT @run_id, 'gold', 'dim.weather_hour', 'weather_hour_key_unique', 'error',
-           c.rows_checked, c.rows_failed,
-           CASE WHEN c.rows_checked = 0 THEN 0
-                ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
-           0,
-           CASE WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
-           @checked_at
-      FROM (SELECT COUNT(*) AS rows_checked, COUNT(*) - COUNT(DISTINCT hour_utc) AS rows_failed
-              FROM dim.weather_hour) AS c;
+        -- weather_hour_key_unique
+        INSERT INTO ctl.dq_result
+            (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
+             fail_pct, threshold_pct, passed, checked_at_utc)
+        SELECT @run_id, 'gold', 'dim.weather_hour', 'weather_hour_key_unique', 'error',
+               c.rows_checked, c.rows_failed,
+               CASE WHEN c.rows_checked = 0 THEN 0
+                    ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
+               0,
+               CASE WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
+               @checked_at
+          FROM (SELECT COUNT(*) AS rows_checked, COUNT(*) - COUNT(DISTINCT hour_utc) AS rows_failed
+                  FROM dim.weather_hour) AS c;
 
-    -- date_key_unique
-    INSERT INTO ctl.dq_result
-        (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
-         fail_pct, threshold_pct, passed, checked_at_utc)
-    SELECT @run_id, 'gold', 'dim.date', 'date_key_unique', 'error',
-           c.rows_checked, c.rows_failed,
-           CASE WHEN c.rows_checked = 0 THEN 0
-                ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
-           0,
-           CASE WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
-           @checked_at
-      FROM (SELECT COUNT(*) AS rows_checked, COUNT(*) - COUNT(DISTINCT date_key) AS rows_failed
-              FROM dim.[date]) AS c;
+        -- date_key_unique
+        INSERT INTO ctl.dq_result
+            (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
+             fail_pct, threshold_pct, passed, checked_at_utc)
+        SELECT @run_id, 'gold', 'dim.date', 'date_key_unique', 'error',
+               c.rows_checked, c.rows_failed,
+               CASE WHEN c.rows_checked = 0 THEN 0
+                    ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
+               0,
+               CASE WHEN c.rows_failed = 0 THEN 1 ELSE 0 END,
+               @checked_at
+          FROM (SELECT COUNT(*) AS rows_checked, COUNT(*) - COUNT(DISTINCT date_key) AS rows_failed
+                  FROM dim.[date]) AS c;
+    END;
+
+    IF @scope = 'monthly'
+    BEGIN
+        DECLARE @silver_trips int, @missing_trips int, @extra_trips int;
+        DECLARE @trip_counts nvarchar(max) = N'
+            SELECT @silver_trips = COUNT(*)
+              FROM lh_silver.dbo.trips WHERE trip_month = @m;
+            SELECT @missing_trips = COUNT(*)
+              FROM lh_silver.dbo.trips AS s
+             WHERE s.trip_month = @m
+               AND NOT EXISTS (SELECT 1 FROM fact.trip AS f WHERE f.ride_id = s.ride_id AND f.trip_month = @m);
+            SELECT @extra_trips = COUNT(*)
+              FROM fact.trip AS f
+             WHERE f.trip_month = @m
+               AND NOT EXISTS (SELECT 1 FROM lh_silver.dbo.trips AS s WHERE s.ride_id = f.ride_id AND s.trip_month = @m);';
+        EXEC sp_executesql @trip_counts,
+             N'@m char(6), @silver_trips int OUTPUT, @missing_trips int OUTPUT, @extra_trips int OUTPUT',
+             @m = @trip_month, @silver_trips = @silver_trips OUTPUT,
+             @missing_trips = @missing_trips OUTPUT, @extra_trips = @extra_trips OUTPUT;
+
+        INSERT INTO ctl.dq_result
+            (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
+             fail_pct, threshold_pct, passed, checked_at_utc)
+        SELECT @run_id, 'gold', c.table_name, c.rule_name, c.severity, c.rows_checked, c.rows_failed,
+               CASE WHEN c.rows_checked = 0 THEN 0
+                    ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
+               c.threshold_pct,
+               CASE WHEN c.rule_name = 'trip_reconciles_with_silver' AND c.rows_checked = 0 THEN 0
+                    WHEN c.rows_checked = 0 THEN 1
+                    WHEN 100.0 * c.rows_failed / c.rows_checked <= c.threshold_pct THEN 1 ELSE 0 END,
+               @checked_at
+          FROM (
+                SELECT 'fact.trip' AS table_name, 'trip_reconciles_with_silver' AS rule_name, 'error' AS severity,
+                       CAST(@silver_trips AS bigint) AS rows_checked, CAST(@missing_trips + @extra_trips AS bigint) AS rows_failed,
+                       CAST(0 AS decimal(9,4)) AS threshold_pct
+                UNION ALL
+                SELECT 'fact.trip', 'trip_key_unique', 'error',
+                       COUNT_BIG(*), COUNT_BIG(*) - COUNT_BIG(DISTINCT ride_id), 0
+                  FROM fact.trip WHERE trip_month = @trip_month
+                UNION ALL
+                SELECT 'fact.trip', 'trip_station_keys_exist', 'error', COUNT_BIG(*),
+                       SUM(CAST(CASE WHEN s1.station_version_key IS NULL OR s2.station_version_key IS NULL THEN 1 ELSE 0 END AS bigint)), 0
+                  FROM fact.trip AS f
+                  LEFT JOIN dim.station AS s1 ON s1.station_version_key = f.start_station_version_key
+                  LEFT JOIN dim.station AS s2 ON s2.station_version_key = f.end_station_version_key
+                 WHERE f.trip_month = @trip_month
+                UNION ALL
+                SELECT 'fact.trip', 'trip_start_station_known', 'warn', COUNT_BIG(*),
+                       SUM(CAST(CASE WHEN start_station_version_key = -1 THEN 1 ELSE 0 END AS bigint)), 5
+                  FROM fact.trip WHERE trip_month = @trip_month
+                UNION ALL
+                SELECT 'dim.station', 'station_key_unique', 'error',
+                       COUNT_BIG(*), COUNT_BIG(*) - COUNT_BIG(DISTINCT station_version_key), 0
+                  FROM dim.station
+                UNION ALL
+                SELECT 'dim.station', 'station_one_current_version', 'error', COUNT_BIG(*),
+                       SUM(CAST(CASE WHEN current_versions > 1 THEN 1 ELSE 0 END AS bigint)), 0
+                  FROM (SELECT station_id, SUM(CAST(is_current AS int)) AS current_versions
+                          FROM dim.station GROUP BY station_id) AS v
+               ) AS c;
+    END;
 
     SELECT table_name, rule_name, severity, rows_checked, rows_failed, fail_pct, threshold_pct, passed
       FROM ctl.dq_result

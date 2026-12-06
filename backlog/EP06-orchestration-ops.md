@@ -37,12 +37,12 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 #### T065 · `pl_monthly_trips`
 - **Story:** US023
 - **ADO:** #115
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 90 min
 - **Sprint:** 5
 - **Depends on:** T026, T030, T041, T043, T059, T062, T067
 - **DP-700:** 1.4, 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/architecture.md §5
 **Do**
 1. Claude adds the `monthly` scope and the station checks to `sql/gold/005_dq_usp_run_checks.sql` (moved here from T062 by ADR-029): silver vs gold row reconciliation per trip month, key uniqueness on `fact.trip` and `dim.station`, orphan keys (no key outside `dim.station`), unknown-member share (warn, threshold from T043), one current station version per id. Bharat runs it.
@@ -51,27 +51,27 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 4. Run for `202604` twice.
 5. Force a failure: run with `trip_month = 209901`; check the log row, the alert and the run status.
 **Acceptance**
-- [ ] Green twice with identical counts at every step; `ctl.dq_result` all passed for the `monthly` scope.
-- [ ] The forced failure shows Failed, logs its message in `ctl.run_log` and sends the alert.
-**Result:** —
+- [x] Green twice with identical counts at every step; `ctl.dq_result` all passed for the `monthly` scope.
+- [x] The forced failure shows Failed, logs its message in `ctl.run_log` and sends the alert.
+**Result:** Built in dev by Claude: pl_monthly_trips (ex_trips_month, nb_bronze_trips, nb_silver_trips, sp_fact_trip, sp_dq_monthly, sp_watermark_set, sp_run_end, failure path as T067). 202604 twice, identical counts at every step: bronze 3,860,371, silver 3,859,605 with 766 quarantined; monthly checks passed. Forced failure trip_month 209901: run Failed, ctl.run_log holds the readable 404 message at both levels, Activator rule pl_monthly_trips_failed (Job events, ItemJobFailed) emailed about 10 s later.
 
 #### T066 · `pl_backfill`
 - **Story:** US023
 - **ADO:** #116
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 5
 - **Depends on:** T065
 - **DP-700:** 1.4
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §3
 **Do**
 1. `lkp_months`: `EXEC ctl.usp_month_list` with `backfill_first_month` and `backfill_last_month` from the library.
 2. `fe_months` **sequential** → `ex_monthly_trips` with `trip_month` from the current item.
 3. Run in dev (one month: 202604).
 **Acceptance**
-- [ ] Green; one `pl_monthly_trips` child run per month in the Monitoring hub.
-**Result:** —
+- [x] Green; one `pl_monthly_trips` child run per month in the Monitoring hub.
+**Result:** Built in dev by Claude: lkp_months (ctl.usp_month_list with the library range) into a sequential fe_months over ex_monthly_trips. Dev range 202604 to 202604: green, one pl_monthly_trips child run.
 
 #### T067 · Failure path, alert and a forced failure
 - **Story:** US023

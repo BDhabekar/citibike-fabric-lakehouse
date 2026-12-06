@@ -59,6 +59,41 @@ Built in prod in T079 (Sat Dec 5, 2026): `pl_daily_failed` in a new `act_citibik
 
 Build the rule again in `ws-citibike-prod` against prod's `pl_daily`, then delete the test rule or point it at the test workspace's `pl_daily` once T077 has deployed it there. A rule watches one item: a new pipeline that must alert (`pl_monthly_trips`, T065) needs its own rule, or a second source in the same Activator.
 
+## Rule `pl_monthly_trips_failed` (T065, Sun Dec 6, 2026)
+
+Same route and values as `pl_daily_failed`, with these differences:
+
+| Setting | Value |
+|---|---|
+| Rule name | `pl_monthly_trips_failed` |
+| Source: Item | `pl_monthly_trips` in `ws-citibike-dev` (in prod: `pl_monthly_trips` in `ws-citibike-prod`) |
+| Subject | `Citi Bike: pl_monthly_trips failed` |
+| Headline | `The monthly Citi Bike trips run failed. See ctl.run_log for the failed step and its error.` |
+| Save location | `ws-citibike-test`, existing item `act_citibike_alerts` (the form starts at "My workspace", which cannot hold Fabric items: pick the workspace first) |
+
+Proved with `trip_month = 209901`: run `304b1c01` Failed, both levels of `ctl.run_log` hold the 404 message, the email arrived about 10 s after the failure with `itemName` and `jobInstanceId`. `jobEndTime` came through empty: the ItemJobFailed payload does not fill it. The wizard again kept its own subject ("Activator alert pl_monthly_trips_failed"); set it under **Edit details**.
+
+## Rule `rush_hour_empty` (T050, Sun Dec 6, 2026)
+
+A query rule, not a job-event rule. It runs a KQL query on a schedule and fires on each row the query returns.
+
+| Setting | Value |
+|---|---|
+| Where | `kqs_citibike` (KQL queryset in `ws-citibike-dev`) → new tab with the query below → Run → **More…** → **Add alert** |
+| Query | `fn_rush_hour_empty_15m() \| summarize stations = count(), station_names = strcat_array(make_list(station_name, 25), ", ") \| where stations > 0` |
+| Run query every | 5 minutes |
+| Rule name | `rush_hour_empty` |
+| Condition: Check | On each event (the query returns one row only while some station has been empty for 15 minutes at rush hour) |
+| Action | Email; To: `<alert-recipient>` picked from the list as above (the form prefills the sign-in name again) |
+| Subject | `Citi Bike: stations empty at rush hour` |
+| Headline | `Stations have had no bikes for the last 15 minutes at weekday rush hour. Names are in station_names below.` |
+| Context | `stations`, `station_names` |
+| Save location | `ws-citibike-test`, existing item `act_citibike_alerts` |
+
+The source query lives in dev's KQL database and the rule in the test workspace: the form lists every workspace the user can write to, and the rule runs across workspaces. Settled in T050.
+
+Testing outside rush hour: `fn_rush_hour_empty_15m` was replaced for the test by a copy with `in_rush = true`, the email was checked, and the function was restored from `kql/004_station_names_functions.kql`. In prod, point the rule at prod's KQL database (build it from prod's queryset) and delete the test rule.
+
 ## What I would do at scale
 
 Keep the rule in Git with a shared mailbox or a Teams channel as the recipient, so nothing personal sits in the definition, and alert on all pipelines of a workspace from one stream of job events (Eventstream → Eventhouse → one rule grouped by `itemName`).
