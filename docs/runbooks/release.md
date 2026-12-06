@@ -10,6 +10,7 @@
 
 - Signed in to Fabric as the tenant admin (`<tenant-admin-upn>`), password sign-in.
 - The pull request `dev` → `main` for this release is merged with green checks (`docs/conventions.md` §7). For a dev → test rehearsal this is not needed.
+- On the F4, pause every Eventstream the day before (T080, Dec 6, 2026): `es_station_status` in dev and prod, with Deactivate all or the REST call Topology - Pause Eventstream. Deploying a semantic model is interactive work, and with a stream path running the capacity reached interactive rejection and refused it all day (`docs/cost-and-capacity.md` §5). Resume prod's stream after step 9.
 - Cost: trial capacity, ₹0. The F4 runs one Spark session at a time (T035): close any notebook session you opened in another stage before step 5, or the notebook activity waits and retries.
 
 ## Steps for one stage (test, then prod)
