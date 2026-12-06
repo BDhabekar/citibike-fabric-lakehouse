@@ -1,0 +1,114 @@
+table station
+	lineageTag: f4becb27-07bb-4f46-bb23-32822260df47
+	sourceLineageTag: [dim].[station]
+
+	column station_version_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 6f10529e-82c2-40a1-99e4-597f4c936de5
+		sourceLineageTag: station_version_key
+		summarizeBy: none
+		sourceColumn: station_version_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column station_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(64)
+		lineageTag: d58068e5-b4a7-4bc7-a16f-54bca9b2b328
+		sourceLineageTag: station_id
+		summarizeBy: none
+		sourceColumn: station_id
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Station number as riders see it (for example 6140.05).
+	column short_name
+		dataType: string
+		sourceProviderType: varchar(64)
+		lineageTag: e64b4597-7f12-4e24-b824-d94622a7b63a
+		sourceLineageTag: short_name
+		summarizeBy: none
+		sourceColumn: short_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column station_name
+		dataType: string
+		sourceProviderType: varchar(200)
+		lineageTag: 1096edb6-569c-4f53-9a36-7fe8a31055f8
+		sourceLineageTag: station_name
+		summarizeBy: none
+		sourceColumn: station_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column region_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(20)
+		lineageTag: eb8accdc-647b-44de-b584-b2a2c7c74309
+		sourceLineageTag: region_id
+		summarizeBy: none
+		sourceColumn: region_id
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Docks at the station in this version.
+	column capacity
+		dataType: int64
+		formatString: #,0
+		sourceProviderType: int
+		lineageTag: 87050130-51aa-49c9-af2c-601ef76cba97
+		sourceLineageTag: capacity
+		summarizeBy: sum
+		sourceColumn: capacity
+
+		annotation SummarizationSetBy = Automatic
+
+	column latitude
+		dataType: double
+		isHidden
+		sourceProviderType: float
+		lineageTag: f096965b-63d8-4fb2-98d6-4669e420f72a
+		sourceLineageTag: latitude
+		summarizeBy: none
+		sourceColumn: latitude
+
+		annotation SummarizationSetBy = Automatic
+
+	column longitude
+		dataType: double
+		isHidden
+		sourceProviderType: float
+		lineageTag: 4ffe324e-db0b-412a-a455-7c78b09a5dbd
+		sourceLineageTag: longitude
+		summarizeBy: none
+		sourceColumn: longitude
+
+		annotation SummarizationSetBy = Automatic
+
+	/// True for the current version of the station (SCD2).
+	column is_current
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: 60bc7560-06be-4301-ba01-d24320e1bbd9
+		sourceLineageTag: is_current
+		summarizeBy: none
+		sourceColumn: is_current
+
+		annotation SummarizationSetBy = Automatic
+
+	partition station = entity
+		mode: directLake
+		source
+			entityName: station
+			schemaName: dim
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

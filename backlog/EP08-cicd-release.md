@@ -125,7 +125,7 @@ As a release manager, I want items promoted dev → test → prod with each stag
 - **Sprint:** 5
 - **Depends on:** T049, T066, T072, T079
 - **DP-700:** 1.2
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/runbooks/release.md
 **Pass C (ADR-029).** The second release, and the one that makes version 1.0: trips, stations, security, the live view and the demand page go to prod through the path T079 used first. The small change of step 1 rides along, so one rule can be followed from dev to prod's `ctl.dq_result`.
 **Do**

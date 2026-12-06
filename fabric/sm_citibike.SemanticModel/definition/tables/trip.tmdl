@@ -1,0 +1,171 @@
+table trip
+	lineageTag: 6e50123a-94be-406e-889c-7c00dd29aee8
+	sourceLineageTag: [fact].[trip]
+
+	/// Rides in context (rows of fact.trip). Row-level security on fact.trip (T072) applies, so a regional analyst counts only their region; Direct Lake falls back to DirectQuery for this table because of it.
+	measure Trips = COUNTROWS(trip)
+		formatString: #,0
+
+	/// Share of rides by annual members (member_type = member).
+	measure 'Member share' = DIVIDE(CALCULATE([Trips], trip[member_type] = "member"), [Trips])
+		formatString: 0.0%
+
+	/// Average ride length in minutes.
+	measure 'Avg duration min' = DIVIDE(AVERAGE(trip[duration_sec]), 60)
+		formatString: 0.0
+
+	/// Share of rides that started in a wet hour (dim.weather_hour is_wet_hour, matched on the UTC start hour with TREATAS, so trip needs no second path to date).
+	measure 'Wet-hour trips share' =
+			VAR _wetHours = CALCULATETABLE(VALUES(weather_hour[hour_utc]), weather_hour[is_wet_hour] = TRUE())
+			RETURN DIVIDE(CALCULATE([Trips], TREATAS(_wetHours, trip[start_hour_utc])), [Trips])
+		formatString: 0.0%
+
+	column trip_date_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 44f1eb6f-6e55-4e27-9453-d55933fa373b
+		sourceLineageTag: trip_date_key
+		summarizeBy: none
+		sourceColumn: trip_date_key
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Hour the ride started, UTC.
+	column start_hour_utc
+		dataType: dateTime
+		isHidden
+		formatString: yyyy-mm-dd hh:nn
+		sourceProviderType: datetime2
+		lineageTag: 1344247a-8ba0-4a2a-9521-52236f75cdcd
+		sourceLineageTag: start_hour_utc
+		summarizeBy: none
+		sourceColumn: start_hour_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Hour of day the ride started, NY time (0 to 23).
+	column start_hour_local
+		dataType: int64
+		formatString: 0
+		sourceProviderType: smallint
+		lineageTag: d41aa905-9fdd-4429-b7f0-4b4caa2e708f
+		sourceLineageTag: start_hour_local
+		summarizeBy: none
+		sourceColumn: start_hour_local
+
+		annotation SummarizationSetBy = Automatic
+
+	column start_station_version_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: e6f68168-0050-452c-95af-db1ac5c877f5
+		sourceLineageTag: start_station_version_key
+		summarizeBy: none
+		sourceColumn: start_station_version_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column end_station_version_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: e426a771-a677-4176-aa71-e6b4a1502463
+		sourceLineageTag: end_station_version_key
+		summarizeBy: none
+		sourceColumn: end_station_version_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column start_region_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(20)
+		lineageTag: 5208a22c-0281-4823-897b-878a103c7c44
+		sourceLineageTag: start_region_id
+		summarizeBy: none
+		sourceColumn: start_region_id
+
+		annotation SummarizationSetBy = Automatic
+
+	/// classic_bike or electric_bike.
+	column rideable_type
+		dataType: string
+		sourceProviderType: varchar(20)
+		lineageTag: d7b85968-1e5e-4e37-9ebe-9fd963031fa2
+		sourceLineageTag: rideable_type
+		summarizeBy: none
+		sourceColumn: rideable_type
+
+		annotation SummarizationSetBy = Automatic
+
+	/// member or casual.
+	column member_type
+		dataType: string
+		sourceProviderType: varchar(10)
+		lineageTag: 91bd610b-a1d2-464d-a1c0-e221d35d6c9e
+		sourceLineageTag: member_type
+		summarizeBy: none
+		sourceColumn: member_type
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Ride length in seconds.
+	column duration_sec
+		dataType: int64
+		formatString: #,0
+		sourceProviderType: int
+		lineageTag: aa927794-f60c-4895-9ec3-9979cda5d92e
+		sourceLineageTag: duration_sec
+		summarizeBy: sum
+		sourceColumn: duration_sec
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Started and ended at the same station.
+	column is_round_trip
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: ed7ca7f1-2048-4edf-936c-f984899f8bdc
+		sourceLineageTag: is_round_trip
+		summarizeBy: none
+		sourceColumn: is_round_trip
+
+		annotation SummarizationSetBy = Automatic
+
+	column has_end_station
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: d883adc2-3f2b-4446-8ad9-4292e1d2e58a
+		sourceLineageTag: has_end_station
+		summarizeBy: none
+		sourceColumn: has_end_station
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Month the ride belongs to, YYYYMM.
+	column trip_month
+		dataType: string
+		sourceProviderType: char(6)
+		lineageTag: 4e52abe9-343b-471d-85a9-987e42152833
+		sourceLineageTag: trip_month
+		summarizeBy: none
+		sourceColumn: trip_month
+
+		annotation SummarizationSetBy = Automatic
+
+	partition trip = entity
+		mode: directLake
+		source
+			entityName: trip
+			schemaName: fact
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

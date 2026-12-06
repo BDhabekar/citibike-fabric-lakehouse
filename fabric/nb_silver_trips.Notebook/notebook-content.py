@@ -14,7 +14,7 @@
 # **Purpose.** One clean row per ride for one month in silver `trips`: New York local times from the CSV, UTC times and the hour that joins to weather (ADR-009), duration, station short names and the round-trip and end-station flags.
 # **Inputs.** `bronze_trips` in `lh_bronze` (read by its OneLake path from `nb_lib_common.table_path`), the partition `trip_month`. Parameters `trip_month` (YYYYMM) and `run_id`. Variable `dq_max_reject_pct` from `vl_citibike`.
 # **Outputs.** `trips` in `lh_silver` (the session's default lakehouse, set by name in the first code cell, ADR-032), contract in `docs/data-contracts.md` §3, written with `replaceWhere trip_month = '<month>'`, so a rerun replaces the month and nothing else. Rejected rides go to `quarantine_trips` as they arrived, once per run. Exit JSON per `docs/conventions.md` §6.
-# **Steps.** Deduplicate on `ride_id` (keep the lexically last `_source_file`, count the drops), shape with `shape_trips`, check with `trip_rules`: `ride_id` present (0%), times parseable, end not before start, duration 60 s to 24 h, member type known (each up to `dq_max_reject_pct`), rideable type known and start station present (warn). Quarantine first, then fail if an error rule is over its threshold, then write.
+# **Steps.** Deduplicate on `ride_id` (keep the lexically last `_source_file`, count the drops), shape with `shape_trips`, check with `trip_rules`: `ride_id` present (0%), times parseable, end not before start, duration 60 s to 24 h, member type known (each up to `dq_max_reject_pct`), rideable type known, start station present and, since T080, same point means same station (warn). Quarantine first, then fail if an error rule is over its threshold, then write.
 # **Built in** T041 (functions tested in T042).
 
 

@@ -7,7 +7,7 @@ The map of what exists where and who may do what (ADE HQ rule 24). Update it the
 | Who | Account | Where | Rights |
 |---|---|---|---|
 | Bharat | `<tenant-admin-upn>` | tenant `bharat-ade` | Global Administrator; Fabric admin; trial capacity admin; Admin on all three workspaces |
-| Test analyst (for security tests only) | `analyst.region@<tenant-domain>` (created in T007) | tenant `bharat-ade` | Fabric free licence; Viewer on `ws-citibike-prod`; Read on `wh_gold` only; mapped to one region in `sec.user_region` |
+| Test analyst (for security tests only) | `analyst.region@<tenant-domain>` (created in T007) | tenant `bharat-ade` | Fabric free licence; no workspace role; item permission Read on `wh_gold` only (dev for T071, then test and prod); member of the database role `region_analyst` and mapped to region `71` in `sec.user_region` in test and prod only (ADR-038) |
 | GitHub | `BDhabekar` | github.com | owner of `BDhabekar/citibike-fabric-lakehouse` |
 
 Placeholders: `<tenant-admin-upn>` is Bharat's admin sign-in in `bharat-ade`, `<tenant-domain>` that tenant's `onmicrosoft.com` domain, `<alert-email>` his personal email. The repo is public, so the real values are never written here; ask Bharat for them in the chat when a step needs one.
@@ -17,6 +17,10 @@ Never used for this project: the employer work account, a relative's tenant or h
 Seen in T003 (Oct 25, 2026): the tenant also holds his Gmail address as an external user, which is never used to sign in to Fabric. The Fabric tenant settings for creating items, trials, Git and GitHub sync and workspace creation were already enabled for the entire organization; there is no variable-library or Eventhouse switch. Service principals creating workspaces and deployment pipelines is Disabled (see EP08).
 
 Seen in T007 (Oct 27, 2026): `analyst.region` exists in Entra as a Member of the tenant's own `onmicrosoft.com` domain (display name Test Analyst), created by the tenant admin account and signed in once at `app.fabric.microsoft.com`; its Account manager reads Free account. It holds 0 roles and 0 groups and has no workspace access; the grants in the table row above are made in T071. Never press Start trial in that account's session.
+
+Seen in T071 (Dec 6, 2026): `wh_gold` in dev shared with the analyst, item permission Read with every additional permission cleared and no notification mail ("Successfully granted permissions"). Dev holds this test grant until T080 moves the analyst to prod and removes it. The share alone creates no database user in `wh_gold`.
+
+Seen in T072 (Dec 6, 2026): enrolling the analyst in dev's `wh_gold` made Fabric commit a database-user file named after the sign-in name to public `dev`; the analyst was taken out of dev's role and the history rewritten (ADR-038). Role members and `sec.user_region` rows live in test and prod only.
 
 Seen in T014 (Oct 28, 2026): the Contact information Email of the tenant admin user in Entra is set to a plus form of the Gmail address (`<alert-email>` with a `+fabric` tag, the real value kept out of this file). Activator alert emails go to that user and reach the Gmail inbox. Leave it set; the failure alert depends on it (ADR-016).
 
@@ -38,7 +42,7 @@ Seen in T014 (Oct 28, 2026): the Contact information Email of the tenant admin u
 | Git | GitHub `BDhabekar/citibike-fabric-lakehouse`, branch `dev`, folder `/fabric` | none | none |
 | Deployment stage | Development | Test | Production |
 | `vl_citibike` active value set | `dev` | `test` | `prod` |
-| Roles | Bharat Admin | Bharat Admin | Bharat Admin; analyst Viewer |
+| Roles | Bharat Admin | Bharat Admin | Bharat Admin (the analyst has item Read on `wh_gold`, no role, ADR-038) |
 | Trip months loaded | 2026-04 | 2026-04 | 2026-07 onwards |
 | Eventstream | built by hand (runbook); stopped Dec 3 after the T047 reading, on again only for T048–T050 | none | built by hand (runbook), running |
 | Schedules | off | off | `pl_daily` 11:30 IST daily; `pl_monthly_trips` 07:00 IST on the 8th |

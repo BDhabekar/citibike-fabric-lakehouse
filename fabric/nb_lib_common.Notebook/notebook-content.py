@@ -1060,7 +1060,7 @@ def trip_rules(max_reject_pct):
     """The contract's rules for trips, in order (the first error rule a row fails names it in quarantine).
 
     ride_id must be there on every row (0%); the row rules allow max_reject_pct (vl_citibike dq_max_reject_pct)
-    before the run fails; the two warn rules only count.
+    before the run fails; the three warn rules only count.
     """
     pct = float(max_reject_pct)
     return [
@@ -1082,6 +1082,13 @@ def trip_rules(max_reject_pct):
          "threshold_pct": 100, "reason": "rideable_type not in the known list"},
         {"name": "start_station_present", "severity": "warn", "condition": "start_station_short_name IS NOT NULL",
          "threshold_pct": 100, "reason": "start station empty"},
+        # T080: two different stations at exactly the same point means coordinates that stand for a place, not a
+        # position (rounded, or copied from another station), so any distance worked out from them is wrong.
+        # A ride counts only when all four coordinates and both names are there; anything missing passes.
+        {"name": "same_point_same_station", "severity": "warn",
+         "condition": "coalesce(NOT (start_lat = end_lat AND start_lng = end_lng"
+                      " AND start_station_name <> end_station_name), true)",
+         "threshold_pct": 100, "reason": "start and end coordinates identical but station names differ"},
     ]
 
 

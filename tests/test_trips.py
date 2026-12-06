@@ -180,3 +180,30 @@ def test_quarantine_frame_has_the_bronze_columns(spark, nb_lib_common):
     row = frame.first()
     assert (row["trip_month"], row["_source_file"], row["_source_run_id"], row["_run_id"], row["dq_rule"]) == (
         "202604", "part1.csv", "run1", "run2", "member_type_known")
+
+
+# ---- T080: the warn rule that rides from dev to prod ------------------------------------------------------------
+
+def test_same_point_different_station_names_is_flagged_not_moved(spark, nb_lib_common):
+    """Same coordinates, different names: counted by the warn rule, the ride is still written."""
+    good, bad, results = _check(spark, nb_lib_common, {
+        "ride_id": "P1", "start_lat": "40.72", "start_lng": "-73.99", "end_lat": "40.72", "end_lng": "-73.99",
+        "start_station_name": "Pier Gate", "end_station_name": "Mill Lane"})
+    assert not bad and "P1" in good
+    rule = results["same_point_same_station"]
+    assert (rule["severity"], rule["rows_failed"], rule["passed"]) == ("warn", 1, True)
+
+
+def test_same_point_same_name_or_missing_parts_pass(spark, nb_lib_common):
+    """A round trip at one dock, a ride with different points, and rides missing a name or a coordinate all pass:
+    the rule only speaks when it has all six values."""
+    same = {"start_lat": "40.72", "start_lng": "-73.99", "end_lat": "40.72", "end_lng": "-73.99"}
+    _good, _bad, results = _check(
+        spark, nb_lib_common,
+        {"ride_id": "S1", **same, "end_station_name": "Pier Gate"},          # round trip, same name
+        {"ride_id": "S2"},                                                    # NORMAL: different points
+        {"ride_id": "S3", **same, "end_station_name": ""},                   # end name missing
+        {"ride_id": "S4", **same, "end_lat": "n/a"},                         # end latitude not a number
+    )
+    rule = results["same_point_same_station"]
+    assert (rule["rows_checked"], rule["rows_failed"]) == (4, 0)

@@ -15,4 +15,7 @@ ref table run_log
 ref table dq_result
 ref table date
 ref table weather_hour
+ref table trip
+ref table station
+ref table region
 
