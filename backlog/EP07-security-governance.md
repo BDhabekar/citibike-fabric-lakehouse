@@ -12,31 +12,31 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 #### T071 · Workspace roles and item permissions
 - **Story:** US025
 - **ADO:** #126
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 5
 - **Depends on:** T007, T054
 - **DP-700:** 1.3
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/environments.md §1, §3; docs/decisions.md ADR-013
 **Do**
 1. Claude explains the four workspace roles and item sharing, and why the analyst gets item-level Read on the warehouse rather than a workspace role in dev.
 2. In `ws-citibike-dev` (security is built and tested in dev, then deployed): share `wh_gold` with the analyst, permission **Read** only (no "Read all data using SQL analytics endpoint" on the lakehouses, no Build).
 3. Sign in as the analyst in a private window: `wh_gold` opens; `lh_bronze` and `lh_silver` do not appear.
 **Acceptance**
-- [ ] The analyst sees the warehouse and nothing else in the workspace; screenshot filed.
-- [ ] `docs/environments.md` updated to say dev holds the test grant until T080 moves it to prod.
-**Result:** —
+- [x] The analyst sees the warehouse and nothing else in the workspace; screenshot filed.
+- [x] `docs/environments.md` updated to say dev holds the test grant until T080 moves it to prod.
+**Result:** wh_gold shared as item Read (no extra permission, no mail) in test and prod and, for the build, in dev; signed in as the analyst the catalog lists only the three wh_gold and no lakehouse or other item; the share creates no database user; the dev grant was removed in Manage permissions after the checks (Fabric says up to 2 hours to apply)
 
 #### T072 · GRANTs, row-level security, dynamic data masking and column-level security
 - **Story:** US025
 - **ADO:** #127
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 75 min
 - **Sprint:** 5
 - **Depends on:** T059, T071
 - **DP-700:** 1.3
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (sec), docs/decisions.md ADR-013
 **Do**
 1. Claude teaches RLS (predicate function plus security policy), DDM and column-level `DENY`, each on a 3-row example, before any statement.
@@ -44,9 +44,9 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 3. Test as the analyst: total trips equals their region's count from Bharat's own query; `ride_id` shows masked; selecting `started_at_utc` is refused; `rpt.v_trip_daily_weather` works.
 4. Claude saves the statements as `sql/security/001_security.sql`. Commit the workspace.
 **Acceptance**
-- [ ] Each of the four analyst checks gives the expected result; screenshots filed.
-- [ ] Bharat's own account still sees all regions and unmasked values.
-**Result:** —
+- [x] Each of the four analyst checks gives the expected result; screenshots filed.
+- [x] Bharat's own account still sees all regions and unmasked values.
+**Result:** sql/security/001 (role region_analyst, grants on dim, rpt and 13 fact.trip columns, DENY on started_at_utc and ended_at_utc, ride_id masked, policy sec.rls_region on a predicate that passes CONTROL or a mapped region) and 002 (enrol and remove procedures) in dev, test and prod; analyst checks in test: 3,740,016 trips in region 71 only, ride_id xxxx, started_at_utc refused (Msg 230), rpt.v_trip_daily_weather 3,740,016; prod region 71 only; the admin and the loads still see all rows (reload left 3,859,605); role members only where there is no Git link (ADR-038)
 
 #### T073 · OneLake security: a folder-level role on `lh_bronze`
 - **Story:** US025
