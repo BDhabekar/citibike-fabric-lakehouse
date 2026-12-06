@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
   "name": "dw_card_temp",
   "position": {
-    "x": 460,
+    "x": 934,
     "y": 64,
-    "z": 2000,
+    "z": 2400,
     "height": 96,
-    "width": 390,
-    "tabOrder": 2000
+    "width": 158,
+    "tabOrder": 2400
   },
   "visual": {
     "visualType": "card",

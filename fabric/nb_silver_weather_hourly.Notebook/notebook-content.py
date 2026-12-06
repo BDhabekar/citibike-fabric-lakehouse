@@ -14,6 +14,7 @@
 # **Purpose.** Turn the weather files in bronze into one row per UTC hour in silver, keeping the best source for each hour (ADR-018): an archive row beats a forecast row, a newer file beats an older one of the same kind, a forecast never replaces an archive row.
 # **Inputs.** `bronze_weather` in `lh_bronze` (read by its OneLake path from `nb_lib_common.table_path`), only the rows loaded after the newest `generated_at_utc` already in silver. Parameter `run_id`. Variable `dq_max_reject_pct` from `vl_citibike`.
 # **Outputs.** `weather_hourly` in `lh_silver` (the session's default lakehouse, set by name in the first code cell, ADR-032), contract in `docs/data-contracts.md` §3, written by `MERGE` on `hour_utc`. Rows that break an error rule go to `quarantine_weather`. Exit JSON per `docs/conventions.md` §6.
+# **Then** refreshes `lh_silver`'s SQL analytics endpoint and checks that `weather_hourly` synced (`refresh_sql_endpoint`, ADR-036, T090), so the gold step of the same `pl_daily` run reads the new rows; a refresh that fails three times fails the notebook.
 # **Built in** T035 (pass B: archive rows only; the forecast side of the rule is proved by T036's tests and seen on real files in T027). T036 moved the ADR-018 pick and the MERGE condition into `nb_lib_common`.
 
 
@@ -244,9 +245,11 @@ def main():
 
     table_results = table_checks()
     raise_if_failed(table_results)
+    # ADR-036: the warehouse reads this table through lh_silver's SQL analytics endpoint right after this notebook.
+    endpoint_sync = refresh_sql_endpoint("lh_silver", TABLE)
     message = (
         f"watermark before {watermark}; files {files}; hours {rows_read}; all-null archive hours dropped {all_null}; "
-        f"inserted {inserted}; updated {updated}; quarantined {rejected}"
+        f"inserted {inserted}; updated {updated}; quarantined {rejected}; sql endpoint {endpoint_sync}"
     )
     return exit_payload(
         NOTEBOOK, run_id, rows_read, inserted + updated, rejected,

@@ -1,0 +1,1428 @@
+{
+  "properties": {
+    "description": "Monthly trips (T065, ADR-029 pass C). Stages: 1 ingest (pl_ingest_trips_month), 2 bronze, 3 silver, 4 gold fact.trip, 5 monthly checks; then the trips watermark. trip_month empty = the previous month. Failure path as pl_daily (T067).",
+    "activities": [
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_run_id",
+          "value": {
+            "value": "@if(empty(pipeline().parameters.run_id), pipeline().RunId, pipeline().parameters.run_id)",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_run_id",
+        "description": "run_id defaults to this run's RunId; every step of the run logs under it.",
+        "dependsOn": []
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_month",
+          "value": {
+            "type": "Expression",
+            "value": "@if(empty(pipeline().parameters.trip_month), formatDateTime(addToTime(startOfMonth(pipeline().TriggerTime), -1, 'Month'), 'yyyyMM'), pipeline().parameters.trip_month)"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_month",
+        "description": "trip_month, or the previous calendar month of the trigger time when empty.",
+        "dependsOn": [
+          {
+            "activity": "set_v_run_id",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_monthly_trips",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_start",
+        "description": "Opens the ctl.run_log row for the whole monthly run.",
+        "dependsOn": [
+          {
+            "activity": "set_v_month",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "ExecutePipeline",
+        "typeProperties": {
+          "pipeline": {
+            "referenceName": "d9b5da0d-e0cd-a635-481d-a2c92d1fa5f6",
+            "type": "PipelineReference"
+          },
+          "parameters": {
+            "trip_month": {
+              "value": "@variables('v_month')",
+              "type": "Expression"
+            },
+            "run_id": {
+              "value": "@variables('v_run_id')",
+              "type": "Expression"
+            },
+            "parent_run_id": ""
+          },
+          "waitOnCompletion": true
+        },
+        "policy": {
+          "secureInput": false
+        },
+        "name": "ex_trips_month",
+        "description": "Stage 1 (ingest): the month's zip staged, then unzipped into lh_bronze; the child logs its own step.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_start",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('ex_trips_month: ', substring(activity('ex_trips_month').error.message, 0, min(length(activity('ex_trips_month').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_trips_month",
+        "description": "Stage 1 failure path: keeps the failed activity and its error.",
+        "dependsOn": [
+          {
+            "activity": "ex_trips_month",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_bronze_trips",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_nb_bronze_trips",
+        "description": "Stage 2: opens the ctl.run_log row for nb_bronze_trips.",
+        "dependsOn": [
+          {
+            "activity": "ex_trips_month",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "c06cdcd9-397e-92ca-4c02-6635f1837b9c",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "trip_month": {
+              "value": {
+                "value": "@variables('v_month')",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.00:30:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_bronze_trips",
+        "description": "Stage 2: the month's CSVs into bronze_trips (all text, replaceWhere trip_month).",
+        "dependsOn": [
+          {
+            "activity": "sp_start_nb_bronze_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_bronze_trips",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@activity('nb_bronze_trips').output.result.exitValue",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_bronze_trips",
+        "description": "Stage 2: closes the ctl.run_log row for nb_bronze_trips.",
+        "dependsOn": [
+          {
+            "activity": "nb_bronze_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('nb_bronze_trips: ', substring(activity('nb_bronze_trips').error.message, 0, min(length(activity('nb_bronze_trips').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_nb_bronze_trips",
+        "description": "Stage 2 failure path: keeps the failed activity and its error.",
+        "dependsOn": [
+          {
+            "activity": "nb_bronze_trips",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_bronze_trips",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@substring(activity('nb_bronze_trips').error.message, 0, min(length(activity('nb_bronze_trips').error.message), 3800))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_bronze_trips_failed",
+        "description": "Stage 2 failure path: closes the ctl.run_log row for nb_bronze_trips as failed.",
+        "dependsOn": [
+          {
+            "activity": "set_v_error_nb_bronze_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_silver_trips",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_nb_silver_trips",
+        "description": "Stage 3: opens the ctl.run_log row for nb_silver_trips.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_nb_bronze_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "712fc5ea-9c54-bcf9-48d9-1cf38c81f8d1",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "trip_month": {
+              "value": {
+                "value": "@variables('v_month')",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.00:30:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_silver_trips",
+        "description": "Stage 3: one clean row per ride into silver trips, rejects to quarantine_trips.",
+        "dependsOn": [
+          {
+            "activity": "sp_start_nb_silver_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_silver_trips",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@activity('nb_silver_trips').output.result.exitValue",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_silver_trips",
+        "description": "Stage 3: closes the ctl.run_log row for nb_silver_trips.",
+        "dependsOn": [
+          {
+            "activity": "nb_silver_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('nb_silver_trips: ', substring(activity('nb_silver_trips').error.message, 0, min(length(activity('nb_silver_trips').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_nb_silver_trips",
+        "description": "Stage 3 failure path: keeps the failed activity and its error.",
+        "dependsOn": [
+          {
+            "activity": "nb_silver_trips",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_silver_trips",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@substring(activity('nb_silver_trips').error.message, 0, min(length(activity('nb_silver_trips').error.message), 3800))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_silver_trips_failed",
+        "description": "Stage 3 failure path: closes the ctl.run_log row for nb_silver_trips as failed.",
+        "dependsOn": [
+          {
+            "activity": "set_v_error_nb_silver_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_fact_trip",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_sp_fact_trip",
+        "description": "Stage 4: opens the ctl.run_log row for sp_fact_trip.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_nb_silver_trips",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[gold].[usp_load_fact_trip]",
+          "storedProcedureParameters": {
+            "trip_month": {
+              "value": {
+                "value": "@variables('v_month')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_fact_trip",
+        "description": "Stage 4: fact.trip for the month by delete and insert (ADR-017), stations as of the start time",
+        "dependsOn": [
+          {
+            "activity": "sp_start_sp_fact_trip",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_fact_trip",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"step\":\"sp_fact_trip\",\"trip_month\":\"', variables('v_month'), '\",\"run_id\":\"', variables('v_run_id'), '\"}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_sp_fact_trip",
+        "description": "Stage 4: closes the ctl.run_log row for sp_fact_trip.",
+        "dependsOn": [
+          {
+            "activity": "sp_fact_trip",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('sp_fact_trip: ', substring(activity('sp_fact_trip').error.message, 0, min(length(activity('sp_fact_trip').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_sp_fact_trip",
+        "description": "Stage 4 failure path: keeps the failed activity and its error.",
+        "dependsOn": [
+          {
+            "activity": "sp_fact_trip",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_fact_trip",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@substring(activity('sp_fact_trip').error.message, 0, min(length(activity('sp_fact_trip').error.message), 3800))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_sp_fact_trip_failed",
+        "description": "Stage 4 failure path: closes the ctl.run_log row for sp_fact_trip as failed.",
+        "dependsOn": [
+          {
+            "activity": "set_v_error_sp_fact_trip",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dq_monthly",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_sp_dq_monthly",
+        "description": "Stage 5: opens the ctl.run_log row for sp_dq_monthly.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_sp_fact_trip",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[dq].[usp_run_checks]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "scope": {
+              "value": "monthly",
+              "type": "String"
+            },
+            "trip_month": {
+              "value": {
+                "value": "@variables('v_month')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 0,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_dq_monthly",
+        "description": "Stage 5: monthly gold checks into ctl.dq_result; an error check that fails throws 50122. No retry.",
+        "dependsOn": [
+          {
+            "activity": "sp_start_sp_dq_monthly",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dq_monthly",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"step\":\"sp_dq_monthly\",\"trip_month\":\"', variables('v_month'), '\",\"run_id\":\"', variables('v_run_id'), '\"}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_sp_dq_monthly",
+        "description": "Stage 5: closes the ctl.run_log row for sp_dq_monthly.",
+        "dependsOn": [
+          {
+            "activity": "sp_dq_monthly",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('sp_dq_monthly: ', substring(activity('sp_dq_monthly').error.message, 0, min(length(activity('sp_dq_monthly').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_sp_dq_monthly",
+        "description": "Stage 5 failure path: keeps the failed activity and its error.",
+        "dependsOn": [
+          {
+            "activity": "sp_dq_monthly",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "sp_dq_monthly",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@substring(activity('sp_dq_monthly').error.message, 0, min(length(activity('sp_dq_monthly').error.message), 3800))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_sp_dq_monthly_failed",
+        "description": "Stage 5 failure path: closes the ctl.run_log row for sp_dq_monthly as failed.",
+        "dependsOn": [
+          {
+            "activity": "set_v_error_sp_dq_monthly",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_watermark_set]",
+          "storedProcedureParameters": {
+            "source_id": {
+              "value": "trips",
+              "type": "String"
+            },
+            "value": {
+              "value": {
+                "value": "@variables('v_month')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_watermark_set",
+        "description": "Records the month as the trips watermark.",
+        "dependsOn": [
+          {
+            "activity": "sp_end_sp_dq_monthly",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_monthly_trips",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"pipeline\":\"', pipeline().PipelineName, '\",\"run_id\":\"', variables('v_run_id'), '\",\"trip_month\":\"', variables('v_month'), '\",\"stages\":5}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end",
+        "description": "Closes the ctl.run_log row for the whole monthly run.",
+        "dependsOn": [
+          {
+            "activity": "sp_watermark_set",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "pl_monthly_trips",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@if(empty(variables('v_error')), 'A logging or setup step failed, not a stage; see the activity runs of this pipeline run.', variables('v_error'))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end_failed",
+        "description": "Failure path: closes the pl_monthly_trips row as failed with the failed activity's error, after every stage handler has finished or been skipped.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_end",
+            "dependencyConditions": [
+              "Failed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_trips_month",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "sp_end_nb_bronze_trips_failed",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "sp_end_nb_silver_trips_failed",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "sp_end_sp_fact_trip_failed",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "sp_end_sp_dq_monthly_failed",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": {
+            "value": "@concat('pl_monthly_trips failed in run ', variables('v_run_id'), ' for ', variables('v_month'), ': ', if(empty(variables('v_error')), 'a logging or setup step failed', variables('v_error')), ' See ctl.run_log.')",
+            "type": "Expression"
+          },
+          "errorCode": "500"
+        },
+        "name": "fail_pipeline",
+        "description": "Failure path: makes the run report Failed, which raises Microsoft.Fabric.ItemJobFailed for the alert (ADR-016).",
+        "dependsOn": [
+          {
+            "activity": "sp_run_end_failed",
+            "dependencyConditions": [
+              "Completed"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "trip_month": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "run_id": {
+        "type": "string",
+        "defaultValue": ""
+      }
+    },
+    "libraryVariables": {
+      "vl_citibike_env_name": {
+        "type": "String",
+        "variableName": "env_name",
+        "libraryName": "vl_citibike"
+      }
+    },
+    "variables": {
+      "v_run_id": {
+        "type": "String"
+      },
+      "v_month": {
+        "type": "String"
+      },
+      "v_error": {
+        "type": "String",
+        "defaultValue": ""
+      }
+    }
+  }
+}

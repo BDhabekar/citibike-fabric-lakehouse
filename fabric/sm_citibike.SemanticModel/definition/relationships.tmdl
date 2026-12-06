@@ -2,3 +2,19 @@ relationship 84e786ee-e77c-5ebc-a774-4fd3202ffc12
 	fromColumn: weather_hour.date_key_local
 	toColumn: date.date_key
 
+relationship a5085b0c-6ec7-48a4-b0a6-220805c56888
+	fromColumn: trip.trip_date_key
+	toColumn: date.date_key
+
+relationship 28fc2aeb-b29f-4d7a-b112-084cc6c29d02
+	fromColumn: trip.start_station_version_key
+	toColumn: station.station_version_key
+
+relationship 79442216-a40d-4edd-906f-74503fcc84fb
+	isActive: false
+	fromColumn: trip.end_station_version_key
+	toColumn: station.station_version_key
+
+relationship 5dc96220-bdc0-40f3-90fe-a46f5ffa6127
+	fromColumn: trip.start_region_id
+	toColumn: region.region_id

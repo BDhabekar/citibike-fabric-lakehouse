@@ -1,0 +1,832 @@
+{
+  "properties": {
+    "activities": [
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_run_id",
+          "value": {
+            "value": "@if(equals(pipeline().parameters.run_id, 'manual'), concat('manual-', formatDateTime(pipeline().TriggerTime, 'yyyyMMddHHmmss')), pipeline().parameters.run_id)",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_run_id",
+        "dependsOn": []
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_relative_url",
+          "value": {
+            "value": "@concat(join(skip(split(pipeline().libraryVariables.vl_citibike_trips_base_url, '/'), 3), '/'), '/', pipeline().parameters.trip_month, '-citibike-tripdata.zip')",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_relative_url",
+        "description": "Path of vl_citibike trips_base_url (tripdata) + '/' + <trip_month>-citibike-tripdata.zip, asked of conn_tripdata, which holds only the host https://s3.amazonaws.com/ (as conn_gbfs, T025).",
+        "dependsOn": [
+          {
+            "activity": "set_v_run_id",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "parent_run_id": {
+              "value": {
+                "value": "@pipeline().parameters.parent_run_id",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "cp_trips_month",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_start",
+        "description": "Opens the run_log row for cp_trips_month.",
+        "dependsOn": [
+          {
+            "activity": "set_v_relative_url",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Copy",
+        "typeProperties": {
+          "source": {
+            "type": "BinarySource",
+            "formatSettings": {
+              "type": "BinaryReadSettings"
+            },
+            "storeSettings": {
+              "type": "HttpReadSettings",
+              "requestMethod": "GET"
+            },
+            "datasetSettings": {
+              "type": "Binary",
+              "typeProperties": {
+                "location": {
+                  "type": "HttpServerLocation",
+                  "relativeUrl": {
+                    "value": "@variables('v_relative_url')",
+                    "type": "Expression"
+                  }
+                }
+              },
+              "externalReferences": {
+                "connection": "f5a68497-690a-4d5f-8e59-903c371585cb"
+              },
+              "annotations": []
+            }
+          },
+          "sink": {
+            "type": "BinarySink",
+            "storeSettings": {
+              "type": "LakehouseWriteSettings"
+            },
+            "datasetSettings": {
+              "type": "Binary",
+              "typeProperties": {
+                "location": {
+                  "type": "LakehouseLocation",
+                  "folderPath": {
+                    "value": "@concat('bronze/_staging/trips/month=', pipeline().parameters.trip_month)",
+                    "type": "Expression"
+                  },
+                  "fileName": {
+                    "value": "@concat(pipeline().parameters.trip_month, '-citibike-tripdata.zip')",
+                    "type": "Expression"
+                  }
+                }
+              },
+              "linkedService": {
+                "name": "lh_bronze",
+                "properties": {
+                  "type": "Lakehouse",
+                  "typeProperties": {
+                    "artifactId": "0c871367-8d9e-b409-4377-31ad79d7a0d9",
+                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                    "rootFolder": "Files"
+                  },
+                  "annotations": []
+                }
+              },
+              "annotations": []
+            }
+          },
+          "enableStaging": false
+        },
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "cp_trips_stage",
+        "description": "ADR-027 copy 1: the zip as plain Binary, no compression, from conn_tripdata to Files/bronze/_staging/trips/month=<trip_month>/. A rerun overwrites the same name; the staged zip is never deleted. Runs before the month folder is cleared, so a missing file (404) leaves the month's CSVs in place.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_start",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "GetMetadata",
+        "typeProperties": {
+          "datasetSettings": {
+            "type": "Binary",
+            "typeProperties": {
+              "location": {
+                "type": "LakehouseLocation",
+                "folderPath": {
+                  "value": "@concat('bronze/trips/month=', pipeline().parameters.trip_month)",
+                  "type": "Expression"
+                }
+              }
+            },
+            "linkedService": {
+              "name": "lh_bronze",
+              "properties": {
+                "type": "Lakehouse",
+                "typeProperties": {
+                  "artifactId": "0c871367-8d9e-b409-4377-31ad79d7a0d9",
+                  "workspaceId": "00000000-0000-0000-0000-000000000000",
+                  "rootFolder": "Files"
+                },
+                "annotations": []
+              }
+            },
+            "annotations": []
+          },
+          "fieldList": [
+            "exists"
+          ],
+          "storeSettings": {
+            "type": "LakehouseReadSettings",
+            "recursive": true,
+            "enablePartitionDiscovery": false
+          },
+          "formatSettings": {
+            "type": "BinaryReadSettings"
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "gm_month_exists",
+        "description": "Is there a month folder to clear? Delete fails on a path that does not exist.",
+        "dependsOn": [
+          {
+            "activity": "cp_trips_stage",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "IfCondition",
+        "typeProperties": {
+          "expression": {
+            "value": "@activity('gm_month_exists').output.exists",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "type": "Delete",
+              "typeProperties": {
+                "enableLogging": false,
+                "datasetSettings": {
+                  "type": "Binary",
+                  "typeProperties": {
+                    "location": {
+                      "type": "LakehouseLocation",
+                      "folderPath": {
+                        "value": "@concat('bronze/trips/month=', pipeline().parameters.trip_month)",
+                        "type": "Expression"
+                      }
+                    }
+                  },
+                  "linkedService": {
+                    "name": "lh_bronze",
+                    "properties": {
+                      "type": "Lakehouse",
+                      "typeProperties": {
+                        "artifactId": "0c871367-8d9e-b409-4377-31ad79d7a0d9",
+                        "workspaceId": "00000000-0000-0000-0000-000000000000",
+                        "rootFolder": "Files"
+                      },
+                      "annotations": []
+                    }
+                  },
+                  "annotations": []
+                },
+                "storeSettings": {
+                  "type": "LakehouseReadSettings",
+                  "recursive": true,
+                  "enablePartitionDiscovery": false
+                }
+              },
+              "policy": {
+                "timeout": "0.00:10:00",
+                "retry": 1,
+                "retryIntervalInSeconds": 30,
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "name": "del_month_folder",
+              "description": "The only delete a pipeline may do (data contracts §1): this month's landing folder, just before it is filled again, so a month whose CSV names change leaves no stale file.",
+              "dependsOn": []
+            }
+          ],
+          "ifFalseActivities": []
+        },
+        "name": "if_month_exists",
+        "description": "Clears Files/bronze/trips/month=<trip_month>/ when it exists; a first load has nothing to clear (the card's ignore not found).",
+        "dependsOn": [
+          {
+            "activity": "gm_month_exists",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Copy",
+        "typeProperties": {
+          "source": {
+            "type": "BinarySource",
+            "formatSettings": {
+              "type": "BinaryReadSettings",
+              "compressionProperties": {
+                "type": "ZipDeflateReadSettings",
+                "preserveZipFileNameAsFolder": false
+              }
+            },
+            "storeSettings": {
+              "type": "LakehouseReadSettings",
+              "recursive": true,
+              "enablePartitionDiscovery": false
+            },
+            "datasetSettings": {
+              "type": "Binary",
+              "typeProperties": {
+                "location": {
+                  "type": "LakehouseLocation",
+                  "folderPath": {
+                    "value": "@concat('bronze/_staging/trips/month=', pipeline().parameters.trip_month)",
+                    "type": "Expression"
+                  },
+                  "fileName": {
+                    "value": "@concat(pipeline().parameters.trip_month, '-citibike-tripdata.zip')",
+                    "type": "Expression"
+                  }
+                },
+                "compression": {
+                  "type": "ZipDeflate"
+                }
+              },
+              "linkedService": {
+                "name": "lh_bronze",
+                "properties": {
+                  "type": "Lakehouse",
+                  "typeProperties": {
+                    "artifactId": "0c871367-8d9e-b409-4377-31ad79d7a0d9",
+                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                    "rootFolder": "Files"
+                  },
+                  "annotations": []
+                }
+              },
+              "annotations": []
+            }
+          },
+          "sink": {
+            "type": "BinarySink",
+            "storeSettings": {
+              "type": "LakehouseWriteSettings"
+            },
+            "datasetSettings": {
+              "type": "Binary",
+              "typeProperties": {
+                "location": {
+                  "type": "LakehouseLocation",
+                  "folderPath": {
+                    "value": "@concat('bronze/trips/month=', pipeline().parameters.trip_month)",
+                    "type": "Expression"
+                  }
+                }
+              },
+              "linkedService": {
+                "name": "lh_bronze",
+                "properties": {
+                  "type": "Lakehouse",
+                  "typeProperties": {
+                    "artifactId": "0c871367-8d9e-b409-4377-31ad79d7a0d9",
+                    "workspaceId": "00000000-0000-0000-0000-000000000000",
+                    "rootFolder": "Files"
+                  },
+                  "annotations": []
+                }
+              },
+              "annotations": []
+            }
+          },
+          "enableStaging": false
+        },
+        "policy": {
+          "timeout": "0.01:00:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "cp_trips_unzip",
+        "description": "ADR-027 copy 2: the staged zip, ZipDeflate, preserve zip file name as folder off, into Files/bronze/trips/month=<trip_month>/. A lakehouse file can be read at random, which unzipping needs (T015).",
+        "dependsOn": [
+          {
+            "activity": "if_month_exists",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "GetMetadata",
+        "typeProperties": {
+          "datasetSettings": {
+            "type": "Binary",
+            "typeProperties": {
+              "location": {
+                "type": "LakehouseLocation",
+                "folderPath": {
+                  "value": "@concat('bronze/trips/month=', pipeline().parameters.trip_month)",
+                  "type": "Expression"
+                }
+              }
+            },
+            "linkedService": {
+              "name": "lh_bronze",
+              "properties": {
+                "type": "Lakehouse",
+                "typeProperties": {
+                  "artifactId": "0c871367-8d9e-b409-4377-31ad79d7a0d9",
+                  "workspaceId": "00000000-0000-0000-0000-000000000000",
+                  "rootFolder": "Files"
+                },
+                "annotations": []
+              }
+            },
+            "annotations": []
+          },
+          "fieldList": [
+            "childItems"
+          ],
+          "storeSettings": {
+            "type": "LakehouseReadSettings",
+            "recursive": true,
+            "enablePartitionDiscovery": false
+          },
+          "formatSettings": {
+            "type": "BinaryReadSettings"
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "gm_month_folder",
+        "description": "Lists the month folder after the unzip.",
+        "dependsOn": [
+          {
+            "activity": "cp_trips_unzip",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Filter",
+        "typeProperties": {
+          "items": {
+            "value": "@activity('gm_month_folder').output.childItems",
+            "type": "Expression"
+          },
+          "condition": {
+            "value": "@and(equals(item().type, 'File'), endswith(toLower(item().name), '.csv'))",
+            "type": "Expression"
+          }
+        },
+        "name": "flt_csv",
+        "description": "Keeps the CSV files: names differ by month (-partN.csv, _N.csv), so the folder is read by *.csv.",
+        "dependsOn": [
+          {
+            "activity": "gm_month_folder",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "IfCondition",
+        "typeProperties": {
+          "expression": {
+            "value": "@greater(activity('flt_csv').output.FilteredItemsCount, 0)",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [],
+          "ifFalseActivities": [
+            {
+              "type": "SetVariable",
+              "typeProperties": {
+                "variableName": "v_error",
+                "value": {
+                  "value": "@concat('no CSV extracted for ', pipeline().parameters.trip_month, ': cp_trips_unzip wrote ', string(activity('cp_trips_unzip').output.filesWritten), ' file(s), none ending .csv')",
+                  "type": "Expression"
+                }
+              },
+              "policy": {
+                "secureInput": false,
+                "secureOutput": false
+              },
+              "name": "set_v_error_no_csv",
+              "dependsOn": []
+            },
+            {
+              "type": "Fail",
+              "typeProperties": {
+                "message": {
+                  "value": "@concat('no CSV extracted for ', pipeline().parameters.trip_month)",
+                  "type": "Expression"
+                },
+                "errorCode": "500"
+              },
+              "name": "fail_no_csv",
+              "dependsOn": [
+                {
+                  "activity": "set_v_error_no_csv",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "name": "if_has_files",
+        "description": "Fails the run with 'no CSV extracted for <trip_month>' when the month folder holds no CSV.",
+        "dependsOn": [
+          {
+            "activity": "flt_csv",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "cp_trips_month",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@concat('{\"status\":\"succeeded\",\"pipeline\":\"', pipeline().PipelineName, '\",\"run_id\":\"', variables('v_run_id'), '\",\"trip_month\":\"', pipeline().parameters.trip_month, '\",\"zip_bytes\":', string(activity('cp_trips_stage').output.dataWritten), ',\"csv_files\":', string(activity('flt_csv').output.FilteredItemsCount), ',\"csv_bytes\":', string(activity('cp_trips_unzip').output.dataWritten), '}')",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end",
+        "description": "Closes the run_log row with the month, the zip size, the CSV count and the CSV bytes.",
+        "dependsOn": [
+          {
+            "activity": "if_has_files",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('cp_trips_stage: ', if(contains(activity('cp_trips_stage').error.message, '404'), concat('the trip file for ', pipeline().parameters.trip_month, ' is not published yet (HTTP 404 for ', variables('v_relative_url'), '). '), ''), substring(activity('cp_trips_stage').error.message, 0, min(length(activity('cp_trips_stage').error.message), 3500)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_stage",
+        "description": "Failure path: a 404 is reported as 'not published yet' (R13); the next run retries.",
+        "dependsOn": [
+          {
+            "activity": "cp_trips_stage",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('if_month_exists (clearing the month folder): ', substring(activity('if_month_exists').error.message, 0, min(length(activity('if_month_exists').error.message), 3500)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_clear",
+        "description": "Failure path: the month folder could not be cleared.",
+        "dependsOn": [
+          {
+            "activity": "if_month_exists",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('cp_trips_unzip: ', substring(activity('cp_trips_unzip').error.message, 0, min(length(activity('cp_trips_unzip').error.message), 3500)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_unzip",
+        "description": "Failure path: the staged zip could not be unzipped.",
+        "dependsOn": [
+          {
+            "activity": "cp_trips_unzip",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "cp_trips_month",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@concat('trip_month ', pipeline().parameters.trip_month, ': ', if(empty(variables('v_error')), 'a logging or metadata step failed; see the activity runs of this pipeline run.', variables('v_error')))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_run_end_failed",
+        "description": "Failure path: closes the run_log row as failed with the failed activity's error. Runs when sp_run_end failed or was skipped, after every handler has finished or been skipped (generic error handling, as pl_daily).",
+        "dependsOn": [
+          {
+            "activity": "sp_run_end",
+            "dependencyConditions": [
+              "Failed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_stage",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_clear",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          },
+          {
+            "activity": "set_v_error_unzip",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "Fail",
+        "typeProperties": {
+          "message": {
+            "value": "@concat('pl_ingest_trips_month failed for ', pipeline().parameters.trip_month, ' in run ', variables('v_run_id'), ': ', if(empty(variables('v_error')), 'a logging or metadata step failed', variables('v_error')), ' See ctl.run_log.')",
+            "type": "Expression"
+          },
+          "errorCode": "500"
+        },
+        "name": "fail_pipeline",
+        "description": "Failure path: the run reports Failed even when the handlers succeed.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_end_failed",
+            "dependencyConditions": [
+              "Completed"
+            ]
+          }
+        ]
+      }
+    ],
+    "parameters": {
+      "trip_month": {
+        "type": "string"
+      },
+      "run_id": {
+        "type": "string",
+        "defaultValue": "manual"
+      },
+      "parent_run_id": {
+        "type": "string"
+      }
+    },
+    "libraryVariables": {
+      "vl_citibike_env_name": {
+        "type": "String",
+        "variableName": "env_name",
+        "libraryName": "vl_citibike"
+      },
+      "vl_citibike_trips_base_url": {
+        "type": "String",
+        "variableName": "trips_base_url",
+        "libraryName": "vl_citibike"
+      }
+    },
+    "variables": {
+      "v_run_id": {
+        "type": "String"
+      },
+      "v_relative_url": {
+        "type": "String"
+      },
+      "v_error": {
+        "type": "String",
+        "defaultValue": ""
+      }
+    }
+  }
+}

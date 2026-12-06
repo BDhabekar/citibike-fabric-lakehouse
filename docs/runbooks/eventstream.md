@@ -98,7 +98,9 @@ On Dec 2, 2026 the Source control pane offered `es_station_status` as a new item
 
 ## Prod
 
-Same steps in `ws-citibike-prod` after the deployment pipeline has put `eh_citibike` there and `kql/001_tables_and_policies.kql` has been run in prod (T079). Reuse `conn_gbfs_station_status` in step 4. Leave the stream running in prod; stop it in dev after T050 (`docs/environments.md`).
+Same steps in `ws-citibike-prod` after the deployment pipeline has put `eh_citibike` there. Reuse `conn_gbfs_station_status` in step 4. Leave the stream running in prod; stop it in dev after T050 (`docs/environments.md`).
+
+Built in prod in T079 (Sat Dec 5, 2026). What differed from the dev build: the deployment brought `kqldb_citibike` with its tables, the mapping and the update policy (checked with `.show table station_status_raw ingestion mappings` and `.show table station_status policy update`), so `kql/001` was not run. With an existing connection picked, the Base Url box only displays the connection's URL ("Select a connection to display url") and is not typed into. Adding the destination from the **+** after the stream node joined it to the stream at once, so step 11 was not needed. In the Get data wizard the mapping list opened from the box left of **Nested levels**, as in dev. First reading: 2,513 stations and 2,520 rows in each one-minute bin.
 
 ## Rebuild from scratch
 

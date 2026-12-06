@@ -7,7 +7,7 @@ The map of what exists where and who may do what (ADE HQ rule 24). Update it the
 | Who | Account | Where | Rights |
 |---|---|---|---|
 | Bharat | `<tenant-admin-upn>` | tenant `bharat-ade` | Global Administrator; Fabric admin; trial capacity admin; Admin on all three workspaces |
-| Test analyst (for security tests only) | `analyst.region@<tenant-domain>` (created in T007) | tenant `bharat-ade` | Fabric free licence; Viewer on `ws-citibike-prod`; Read on `wh_gold` only; mapped to one region in `sec.user_region` |
+| Test analyst (for security tests only) | `analyst.region@<tenant-domain>` (created in T007) | tenant `bharat-ade` | Fabric free licence; no workspace role; item permission Read on `wh_gold` only (dev for T071, then test and prod); member of the database role `region_analyst` and mapped to region `71` in `sec.user_region` in test and prod only (ADR-038) |
 | GitHub | `BDhabekar` | github.com | owner of `BDhabekar/citibike-fabric-lakehouse` |
 
 Placeholders: `<tenant-admin-upn>` is Bharat's admin sign-in in `bharat-ade`, `<tenant-domain>` that tenant's `onmicrosoft.com` domain, `<alert-email>` his personal email. The repo is public, so the real values are never written here; ask Bharat for them in the chat when a step needs one.
@@ -17,6 +17,10 @@ Never used for this project: the employer work account, a relative's tenant or h
 Seen in T003 (Oct 25, 2026): the tenant also holds his Gmail address as an external user, which is never used to sign in to Fabric. The Fabric tenant settings for creating items, trials, Git and GitHub sync and workspace creation were already enabled for the entire organization; there is no variable-library or Eventhouse switch. Service principals creating workspaces and deployment pipelines is Disabled (see EP08).
 
 Seen in T007 (Oct 27, 2026): `analyst.region` exists in Entra as a Member of the tenant's own `onmicrosoft.com` domain (display name Test Analyst), created by the tenant admin account and signed in once at `app.fabric.microsoft.com`; its Account manager reads Free account. It holds 0 roles and 0 groups and has no workspace access; the grants in the table row above are made in T071. Never press Start trial in that account's session.
+
+Seen in T071 (Dec 6, 2026): `wh_gold` in dev shared with the analyst, item permission Read with every additional permission cleared and no notification mail ("Successfully granted permissions"). Dev holds this test grant until T080 moves the analyst to prod and removes it. The share alone creates no database user in `wh_gold`.
+
+Seen in T072 (Dec 6, 2026): enrolling the analyst in dev's `wh_gold` made Fabric commit a database-user file named after the sign-in name to public `dev`; the analyst was taken out of dev's role and the history rewritten (ADR-038). Role members and `sec.user_region` rows live in test and prod only.
 
 Seen in T014 (Oct 28, 2026): the Contact information Email of the tenant admin user in Entra is set to a plus form of the Gmail address (`<alert-email>` with a `+fabric` tag, the real value kept out of this file). Activator alert emails go to that user and reach the Gmail inbox. Leave it set; the failure alert depends on it (ADR-016).
 
@@ -38,7 +42,7 @@ Seen in T014 (Oct 28, 2026): the Contact information Email of the tenant admin u
 | Git | GitHub `BDhabekar/citibike-fabric-lakehouse`, branch `dev`, folder `/fabric` | none | none |
 | Deployment stage | Development | Test | Production |
 | `vl_citibike` active value set | `dev` | `test` | `prod` |
-| Roles | Bharat Admin | Bharat Admin | Bharat Admin; analyst Viewer |
+| Roles | Bharat Admin | Bharat Admin | Bharat Admin (the analyst has item Read on `wh_gold`, no role, ADR-038) |
 | Trip months loaded | 2026-04 | 2026-04 | 2026-07 onwards |
 | Eventstream | built by hand (runbook); stopped Dec 3 after the T047 reading, on again only for T048–T050 | none | built by hand (runbook), running |
 | Schedules | off | off | `pl_daily` 11:30 IST daily; `pl_monthly_trips` 07:00 IST on the 8th |
@@ -80,6 +84,12 @@ Seen in T078 (Dec 4, 2026): they did not. A deploy rebinds a warehouse activity'
 Seen in T081 (Dec 4, 2026): `sm_citibike` exists in `ws-citibike-dev`, Direct Lake on SQL over `wh_gold` with the tables `date`, `weather_hour` (schema `dim`), `run_log` and `dq_result` (schema `ctl`), named in the model without their schema. It opens in web modelling in Viewing mode with an Editing switch and a TMDL view, and its settings showed it in the large semantic model storage format. It is Promoted, not discoverable. It is not yet in test or prod (T079).
 
 Seen in T082 (Dec 4, 2026): `rpt_citibike_ops` exists in `ws-citibike-dev` on `sm_citibike`, with the pages Pipeline health and Demand and weather. In the built-in browser the model's New report button opens a pop-up, which the pane blocks, so reports are created with Items - Create Report. The scratch notebook `nb_t036_scratch` became unreadable in the pane once its Spark session reconnected; `nb_t082_scratch` (empty, uncommitted like the other scratch items) replaced it. The F4 allows one Spark session at a time: stop an idle one from the Monitor hub (hover the row, Cancel, "Yes, stop") before starting another.
+
+Seen in T079 (Dec 5, 2026): `ws-citibike-prod` holds the 17 deployed items (every test item but `act_citibike_alerts`), deployed test → prod at 13:40 IST, plus three built by hand: `es_station_status` (runbook, published about 14:10 IST, polling: about 2,513 stations a minute in `station_status`), `act_citibike_alerts` with the rule `pl_daily_failed` on prod's `pl_daily` (runbook; subject set again under Edit details, recipient the plus address), and the `pl_daily` schedule (daily 11:30, time zone (UTC+05:30) Chennai, Kolkata, Mumbai, New Delhi, Active; the schedule form also offers a Controller variable, left empty). `vl_citibike` has `prod` active. The KQL database arrived with its tables, mapping `station_status_raw_json` and the update policy, so `kql/001` was not run in prod. `sm_citibike` keeps dev's warehouse endpoint after a deploy; a data source rule on it in the Test and Production stages of `dp-citibike` points each stage at its own `wh_gold` (ADR-035; the rule holds the stage's SQL endpoint and warehouse id in Fabric, not in Git). Prod data after the first release: silver 3,768 hours (2026-07-01 00:00 to 2026-12-04 23:00 UTC), `dim.weather_hour` 240 hours (the 10-day window; full history with `pl_backfill`, T080), `dim.date` 730, watermark 2026-12-04. The test stage's alert rule still watches dev's `pl_daily` (dev has no schedule) and is left as it is. Shortcut `kql_station_status` is not in prod yet (T051, pass C). The dev Eventstream stays stopped, so only prod's stream polls on the F4 (T047 measured one stream path at 81%).
+
+Seen in T025 (Dec 5, 2026): `pl_ingest_gbfs_reference` exists in `ws-citibike-dev` and is committed to Git (`88f60c8`). Its source is the cloud connection `conn_gbfs`, type HTTP, base URL `https://gbfs.lyft.com/`, anonymous, privacy level None, made with the Fabric REST API (Connections - Create Connection) from a scratch notebook, so Fabric added no first name to it. Like every cloud connection it belongs to the signed-in user, not the workspace, so test and prod use the same connection after a deploy. Three hand runs landed five files under `Files/bronze/gbfs_station_information/` and `Files/bronze/gbfs_system_regions/` (`ingest_date=2026-12-05`), and `bronze_gbfs` in `lh_bronze` was created by `nb_bronze_load_json` with five rows. Test and prod get the pipeline with the next release.
+
+Seen in T026 (Dec 5, 2026): `pl_ingest_trips_month` exists in `ws-citibike-dev` and is committed to Git (`1e65c3c`). Its source is the cloud connection `conn_tripdata`, type HTTP, base URL `https://s3.amazonaws.com/` (host only; the path `tripdata` comes from `trips_base_url`), anonymous, privacy level None, made with the Fabric REST API like `conn_gbfs`. The T015 spike connection `conn_tripdata bharat` (`https://s3.amazonaws.com/tripdata/`) is no longer used by any item and still exists. `lh_bronze` holds the April 2026 CSVs in `Files/bronze/trips/month=202604/` (4 files, 753,543,600 bytes) and the zip in `Files/bronze/_staging/trips/month=202604/`, both rewritten by the T026 runs. Test and prod get the pipeline with the next release.
 
 ## 5. What lives outside Fabric
 

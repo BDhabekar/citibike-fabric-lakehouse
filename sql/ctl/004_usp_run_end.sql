@@ -16,6 +16,10 @@
 --     step never is: this runs on the failure path, which must not fail over formatting,
 --     so the text is moved into error_message and details_json stays empty.
 --   * The counts come out as NULL when the JSON lacks them or holds a non-number.
+--   * Since T080 (Dec 6, 2026) a succeeded step whose JSON carries a "dq" list (the notebook exit contract,
+--     docs/conventions.md section 6) also writes one ctl.dq_result row per rule, layer taken from the step name
+--     (silver or bronze), so a warn rule added in a notebook shows up next to the gold checks. The UPDATE and the
+--     INSERT share one transaction: a retry after a conflict either finds the row still open or nothing written.
 --   * The notebook payload has to fit in 8,000 characters (the column size); a longer
 --     one is cut by the parameter and then refused as invalid JSON. T022 keeps it short.
 --   * A Warehouse UPDATE conflicts with any other UPDATE or DELETE running on the same
@@ -69,6 +73,7 @@ BEGIN
     IF @open_started_at IS NULL
         THROW 50023, N'No open started row for this run_id and step_name.', 1;
 
+    BEGIN TRAN;
     UPDATE ctl.run_log
        SET status         = @status,
            rows_read      = @rows_read,
@@ -81,4 +86,29 @@ BEGIN
        AND step_name = @step_name
        AND status = 'started'
        AND started_at_utc = @open_started_at;
+
+    -- T080: the rule results a notebook returns in $.dq go to ctl.dq_result as well, so every check of a run,
+    -- silver and gold, sits in one table (before this only the gold checks of dq.usp_run_checks were there).
+    IF @status = 'succeeded' AND JSON_QUERY(@details_json, '$.dq') IS NOT NULL
+        INSERT INTO ctl.dq_result
+            (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
+             fail_pct, threshold_pct, passed, checked_at_utc)
+        SELECT @run_id,
+               CASE WHEN @step_name LIKE '%silver%' THEN 'silver'
+                    WHEN @step_name LIKE '%bronze%' THEN 'bronze'
+                    ELSE 'notebook' END,
+               COALESCE(d.table_name, 'unknown'), d.rule_name, COALESCE(d.severity, 'unknown'),
+               d.rows_checked, d.rows_failed,
+               CASE WHEN d.rows_checked > 0 THEN CAST(100.0 * d.rows_failed / d.rows_checked AS decimal(9,4)) ELSE 0 END,
+               d.threshold_pct, COALESCE(d.passed, 0), CAST(SYSUTCDATETIME() AS datetime2(6))
+          FROM OPENJSON(@details_json, '$.dq')
+               WITH (table_name     varchar(100)  '$.table',
+                     rule_name      varchar(100)  '$.rule',
+                     severity       varchar(10)   '$.severity',
+                     rows_checked   bigint        '$.rows_checked',
+                     rows_failed    bigint        '$.rows_failed',
+                     threshold_pct  decimal(9,4)  '$.threshold_pct',
+                     passed         bit           '$.passed') AS d
+         WHERE d.rule_name IS NOT NULL;
+    COMMIT;
 END;

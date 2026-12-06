@@ -2,12 +2,12 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
   "name": "dw_card_wet",
   "position": {
-    "x": 870,
+    "x": 1102,
     "y": 64,
-    "z": 3000,
+    "z": 2500,
     "height": 96,
-    "width": 390,
-    "tabOrder": 3000
+    "width": 158,
+    "tabOrder": 2500
   },
   "visual": {
     "visualType": "card",

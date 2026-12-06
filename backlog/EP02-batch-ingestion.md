@@ -146,26 +146,30 @@ As an analyst, I want a daily snapshot of the station list and regions, so that 
 #### T025 · `pl_ingest_gbfs_reference`, driven by `ctl.source_config`
 - **Story:** US009
 - **ADO:** #44
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 90 min
 - **Sprint:** 5
 - **Depends on:** T024, T029
 - **DP-700:** 1.4, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §3, docs/data-contracts.md §1, §5 (ctl.source_config)
 **Do**
 1. Connection: HTTP, base URL `https://gbfs.lyft.com`, anonymous: `conn_gbfs`.
    - Note from T020: the seed row holds `relative_url` = `station_information.json` and `system_regions.json` against the variable `gbfs_base_url` (`https://gbfs.lyft.com/gbfs/2.3/bkn/en`), not against `https://gbfs.lyft.com`. Settle in this task which form wins; one `UPDATE` of `ctl.source_config` aligns the rows, and T015 found that an HTTP connection needs the trailing slash in its address. `landing_folder` is stored with the `Files/` prefix; drop it in the expression if the Copy sink wants a path relative to `Files`.
+   - Decided in T025 (Dec 5, 2026): the seed rows stay as they are and no `UPDATE` was needed. `conn_gbfs` holds only the host, `https://gbfs.lyft.com/` (HTTP, Anonymous, privacy level None, created with the Fabric REST API Connections - Create Connection), the same split as `conn_open_meteo_archive` (ADR-031): the relative URL is the path of `gbfs_base_url`, `join(skip(split(<url>, '/'), 3), '/')` = `gbfs/2.3/bkn/en`, then `/` and the row's `relative_url`. So `base_url_variable` keeps its meaning and no URL is typed in the pipeline. The sink drops `Files/` from `landing_folder` because the lakehouse dataset's root folder is already `Files`.
 2. Pipeline: `sp_run_start` → `lkp_sources` (`SELECT source_id, relative_url, landing_folder FROM ctl.source_config WHERE load_pattern = 'snapshot' AND is_enabled = 1`) → `fe_sources` (parallel, batch count 2) → `cp_gbfs_feed`: HTTP source, relative URL from the item; format **Binary** both sides, so the file lands byte for byte; sink path from `landing_folder`, today and `run_id`.
+   - Built (T025): parameters `run_id` (default `manual`, which becomes `manual-<yyyyMMddHHmmss>` as in T024) and `parent_run_id`; library variables `env_name` and `gbfs_base_url`; file name = `relative_url`. Copy retry 2 after 30 s. Failure path as T024: `fe_sources` Failed → `sp_run_end_failed` → `fail_run`. Written as its Git file and created with the Fabric REST API from a scratch notebook; Fabric's commit (`88f60c8`) equals the file key for key.
 3. `sp_run_end` with the item count.
+   - Built (T025): `details_json` = `{"status":"succeeded","pipeline":...,"run_id":...,"files":<lookup count>}`.
 4. Turn `gbfs_system_regions` off in `ctl.source_config` and run: only one feed lands. Turn it back on.
 5. Run `nb_bronze_load_json` with `source_ids` = the two GBFS source ids, twice (moved here from T029 by ADR-029, which proved the loader on weather only).
+   - Run (T025) through a throwaway pipeline `pl_t025_scratch` (one Notebook activity with those `source_ids`), deleted afterwards: the F4 runs one Spark session at a time, so the loader could not start from the scratch notebook's session. `pl_daily` picks the GBFS sources up in pass C.
 **Acceptance**
-- [ ] Two files land per run in the contract paths.
-- [ ] Disabling a source row stops that copy without editing the pipeline.
-- [ ] The landed files are byte-identical to a browser download (size matches).
-- [ ] `bronze_gbfs` matches the contract's columns and types; its row count equals the number of landed GBFS files; the second loader run writes 0 rows.
-**Result:** —
+- [x] Two files land per run in the contract paths.
+- [x] Disabling a source row stops that copy without editing the pipeline.
+- [x] The landed files are byte-identical to a browser download (size matches).
+- [x] `bronze_gbfs` matches the contract's columns and types; its row count equals the number of landed GBFS files; the second loader run writes 0 rows.
+**Result:** pl_ingest_gbfs_reference in dev (workspace commit 88f60c8) copies every enabled snapshot row of ctl.source_config, binary, through conn_gbfs (host only, path from gbfs_base_url); 3 runs green: 2 files, 1 file with gbfs_system_regions off, 2 files; landed sizes = browser download (801,647 and 375 bytes); bronze_gbfs to contract, 5 rows = 5 files, second loader run 0.
 
 ### US010 · Monthly trip files in bronze
 As an analyst, I want each month's trip file landed and unzipped, so that Spark can read millions of trips from OneLake.
@@ -174,25 +178,30 @@ As an analyst, I want each month's trip file landed and unzipped, so that Spark 
 #### T026 · `pl_ingest_trips_month`
 - **Story:** US010
 - **ADO:** #46
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 75 min
 - **Sprint:** 5
 - **Depends on:** T015, T021
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §4, docs/data-contracts.md §1, docs/risks.md R3, R13
 **Do**
 1. Parameters `trip_month` (`YYYYMM`), `run_id`, `parent_run_id`. Library variable `trips_base_url`.
 2. `sp_run_start` → `del_month_folder`: Delete activity on `lh_bronze` Files `bronze/trips/month=<trip_month>/` (the only delete a pipeline may do; ignore "not found").
+   - Built (T026, Dec 5, 2026), in a safer order: `sp_run_start` → `cp_trips_stage` → `gm_month_exists` (Get Metadata, `exists`) → `if_month_exists` → `del_month_folder` → `cp_trips_unzip`. The folder is cleared only after the new zip has landed, so a month whose file has gone (404) keeps its CSVs; a Delete on a missing path fails, so the existence check is the "ignore not found". Recursive delete of the whole month folder, so a month whose CSV names change leaves no stale file.
 3. Two Copy activities, as proved in T015 (ADR-027): `cp_trips_stage` (HTTP to the staging path, Binary, no compression, URL built from `trips_base_url` and `trip_month`), then `cp_trips_unzip` (the staged zip, ZipDeflate, preserve-name tick off, into `bronze/trips/month=<trip_month>/`).
+   - Decided in T026: the connection holds only the host. New cloud connection `conn_tripdata`, HTTP, `https://s3.amazonaws.com/`, Anonymous, privacy level None, made with the Fabric REST API as `conn_gbfs` (T025), so no first name was added. The relative URL is the path of `trips_base_url`, `join(skip(split(<url>, '/'), 3), '/')` = `tripdata`, then `/<trip_month>-citibike-tripdata.zip` (variable `v_relative_url`), so the variable library stays the one place for the address. The T015 connection `conn_tripdata bharat` is no longer used and was left in place. Both copies time out at 1 hour, retry 2 after 30 s; the unzip source is Binary with ZipDeflate and `preserveZipFileNameAsFolder` false.
 4. `gm_month_folder`: Get Metadata child items; `if_has_files`: fail with "no CSV extracted for <month>" if the count is 0.
+   - Built (T026): a Filter `flt_csv` keeps child items of type File ending `.csv`, and `if_has_files` tests its `FilteredItemsCount`; its false branch sets the error and runs `fail_no_csv`. `sp_run_end` writes `{"trip_month", "zip_bytes", "csv_files", "csv_bytes"}` in `details_json`.
 5. Failure path on `cp_trips_stage` and on `cp_trips_unzip`: `sp_run_end` with status `failed` and the activity's error message (a 404 means "file not published yet").
+   - Built (T026) with the generic handler of `pl_daily`: `set_v_error_stage`, `set_v_error_clear` (the month folder could not be cleared) and `set_v_error_unzip` keep the activity's error (cut to 3,500 characters); one `sp_run_end_failed` runs when `sp_run_end` failed or was skipped, then `fail_pipeline`. A 404 on the stage copy becomes "the trip file for <month> is not published yet (HTTP 404 for tripdata/<month>-citibike-tripdata.zip)" ahead of Fabric's own text. Run-log step name `cp_trips_month`. Parameter `trip_month` has no default, so a run cannot start without it. Written as its Git file and created with the Fabric REST API from a scratch notebook; Fabric's commit (`1e65c3c`) equals the file key for key.
 6. Run for `202604` twice; then once for `209901` to see the clean failure.
+   - Run (T026): 202604 twice, 121 s and 101 s end to end (stage 26 s, unzip 29 s in run 2), both times 4 CSVs with the same names and sizes as T015 left them (`-part1.csv` 188,712,300, `-part2` 188,279,572, `-part3` 187,986,980, `-part4` 188,564,748 bytes; 753,543,600 in all; zip 164,592,563) and new modified times, so the folder was rewritten; run 2's activity runs show `del_month_folder` Succeeded before `cp_trips_unzip`. 209901 failed in 156 s (the stage copy's two retries on a 404 take about a minute) with the readable message in `ctl.run_log`; no folder was made for 209901 under the month or staging paths.
 **Note (T015, ADR-027).** The connection is `conn_tripdata bharat` (Fabric adds ` bharat` to the name typed) with the data source path `https://s3.amazonaws.com/tripdata/`. The trailing slash matters: without it Fabric requests the wrong path and returns a 404. A Copy activity takes its base address from the connection, so settle here whether `trips_base_url` can feed it or the connection stays the one place for the address; the relative URL is `<trip_month>-citibike-tripdata.zip`. CSV names differ by month (`-partN.csv` in 2026-04, `_N.csv` in 2026-06): read a month folder by `*.csv`. Measured in T015: 2026-04 took 23 s and 25 s, 2026-06 (1.051 GB) 63 s and 31 s. The staged zip is overwritten on a rerun, never deleted.
 **Acceptance**
-- [ ] `202604` lands its CSVs; the second run leaves the same file names and sizes.
-- [ ] The `209901` run fails with a logged, readable message in `ctl.run_log`.
-**Result:** —
+- [x] `202604` lands its CSVs; the second run leaves the same file names and sizes.
+- [x] The `209901` run fails with a logged, readable message in `ctl.run_log`.
+**Result:** pl_ingest_trips_month in dev (workspace commit 1e65c3c): stage zip through conn_tripdata (host only, path from trips_base_url), clear month folder only after the zip lands, unzip, CSV check; 202604 twice = 4 CSVs, same names and sizes (753,543,600 B), 209901 fails with 'not published yet (HTTP 404)' in ctl.run_log
 
 ## FT08 · Code-based REST ingestion
 
@@ -273,38 +282,41 @@ As a data engineer, I want every landed file turned into bronze rows exactly onc
 #### T030 · `nb_bronze_load_trips`
 - **Story:** US012
 - **ADO:** #54
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 5
 - **Depends on:** T026
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §2 (bronze_trips), docs/sources.md §4
 **Do**
 1. Parameters `trip_month`, `run_id`.
 2. Read all CSVs under `Files/bronze/trips/month=<trip_month>/` (recursive) with an explicit all-string schema of the 13 columns, `header=true`; add `trip_month`, lineage columns.
+   - Built (T030, Dec 5, 2026): `recursiveFileLookup` with `pathGlobFilter *.csv`; `enforceSchema false`, so Spark compares every file's header with the 13 names by position and fails the read on a changed format (proved locally on a renamed column; a bare `count()` prunes the columns and skips the check, the write does not); `escape '"'` for RFC 4180 doubled quotes (a quoted comma and a doubled quote read back exactly in a local test); row-level problems are not rejected in bronze (PERMISSIVE). `trip_month` is checked as `YYYYMM` with a month 01-12 before it reaches a path or the predicate. `_source_file` from `_metadata.file_path`; `_run_id` and `_ingest_ts` from `nb_lib_common.add_lineage_columns`. A missing month folder, or a folder with no CSV, raises before the write, because an empty frame with `replaceWhere` would wipe the month. The table is created first from contract DDL (`NOT NULL` on `trip_month` and the lineage columns, partitioned by `trip_month`).
 3. Write `bronze_trips` partitioned by `trip_month` with `mode("overwrite").option("replaceWhere", "trip_month = '<m>'")`.
 4. Exit payload with rows written.
+   - Built (T030): rows written come from the Delta history of this write (`numOutputRows`), after checking that the last commit is a WRITE whose predicate names the month; rows read = rows written, rejected 0, watermark null, the file count and table version in `message`. Written as its Git file, tested on a local Spark 4.1.1 for the read (no Delta jars locally), created with the Fabric REST API from a scratch notebook; Fabric's commit (`77d92aa`) is byte-identical to the tested file. Empty markdown lines must be `# ` with the space: without it Fabric read the header cell back changed, so the definition was sent again.
 **Acceptance**
-- [ ] `bronze_trips` has the 2026-04 rows; the count equals the sum of CSV lines minus headers (checked once with a file-level count).
-- [ ] Re-running gives the same count; `DESCRIBE HISTORY` shows an overwrite of one partition only.
-**Result:** —
+- [x] `bronze_trips` has the 2026-04 rows; the count equals the sum of CSV lines minus headers (checked once with a file-level count).
+- [x] Re-running gives the same count; `DESCRIBE HISTORY` shows an overwrite of one partition only.
+**Result:** nb_bronze_load_trips in dev (workspace commit 77d92aa): 202604 = 3,860,371 rows = 3,860,375 CSV lines minus 4 headers, per file equal; rerun in a fresh session 3,860,371 again; DESCRIBE HISTORY v1 and v2 are WRITE Overwrite with predicate trip_month = '202604' only, v2 removed v1's 3 files
 
 #### T031 · Prove bronze is idempotent
 - **Story:** US012
 - **ADO:** #55
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 5
 - **Depends on:** T025, T029, T030
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/architecture.md §7
 **Do**
 1. Note bronze counts per table and source.
 2. Run `pl_ingest_gbfs_reference`, `nb_bronze_load_json` (twice), `nb_bronze_load_trips` for 202604.
+   - Done (T031, Dec 5, 2026): the pipeline through the Fabric Jobs API from a scratch notebook; each notebook by Run all with its defaults (`source_ids` all four, `trip_month` 202604), one Spark session at a time because the F4 allows one (a Run all started within about 30 s of stopping the previous session was refused with TooManyRequestsForCapacity and started on retry). Counts per JSON source compare the files matching the loader's glob `Files/bronze/<source>/*/*/*.json` with the distinct `_source_file` values in the table, both ways.
 3. Note counts again: JSON tables grow by exactly the new files; trips unchanged.
 4. Claude writes the before/after table into the Result line and the explained notes.
 **Acceptance**
-- [ ] The counts behave exactly as step 3 says.
-**Result:** —
+- [x] The counts behave exactly as step 3 says.
+**Result:** Bronze reruns add nothing (dev, Dec 5): pl_ingest_gbfs_reference landed 2 GBFS files; nb_bronze_load_json run 1 wrote 2 rows (one per new file), run 2 wrote 0 and made no Delta version; nb_bronze_load_trips 202604 again 3,860,371 rows (v3 Overwrite, predicate trip_month = '202604'). Before -> after: weather_archive 32 -> 32 (32 files), weather_forecast 0 -> 0 (none landed in dev), gbfs_station_information 3 -> 4 (4 files), gbfs_system_regions 2 -> 3 (3 files), bronze_trips 202604 3,860,371 -> 3,860,371; after the runs 0 files not loaded and 0 rows without a file

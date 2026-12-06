@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "nb_bronze_load_trips",
+    "description": "T030: one month of trip CSVs into bronze_trips (replaceWhere trip_month)"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "c06cdcd9-397e-92ca-4c02-6635f1837b9c"
+  }
+}

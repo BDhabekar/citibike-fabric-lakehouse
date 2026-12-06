@@ -70,21 +70,21 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 #### T057 · `gold.usp_load_dim_region` and `gold.usp_load_dim_station`
 - **Story:** US021
 - **ADO:** #102
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 75 min
 - **Sprint:** 5
 - **Depends on:** T037, T039, T054, T064
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (dim.region, dim.station), docs/decisions.md ADR-017
 **Do**
 1. Both procedures: in one transaction, delete all rows, insert from `lh_silver.dbo.region` / `lh_silver.dbo.station_scd2`, then insert the unknown member.
 2. Run each twice.
 3. Add the station branch to `pl_daily` (moved here from T064 by ADR-029): `ex_gbfs_reference` in stage 1, `nb_silver_region` and `nb_silver_station` in stage 3, `sp_dim_region` then `sp_dim_station` at the start of stage 4. Run `pl_daily` twice.
 **Acceptance**
-- [ ] Row counts equal silver + 1 (unknown member); unchanged after the second run.
-- [ ] Two green `pl_daily` runs with the five new steps in `ctl.run_log`.
-**Result:** —
+- [x] Row counts equal silver + 1 (unknown member); unchanged after the second run.
+- [x] Two green `pl_daily` runs with the five new steps in `ctl.run_log`.
+**Result:** gold.usp_load_dim_region and gold.usp_load_dim_station (sql/gold/006, 007): dim.region 8 = 7 + Unknown, dim.station 2,524 = 2,523 + -1, same after run 2; pl_daily 29 -> 51 activities (ex_gbfs_reference, nb_silver_region, nb_silver_station, sp_dim_region, sp_dim_station with logging and failure handlers), green twice (t057-run1, t057-run2)
 
 #### T058 · `gold.usp_load_dim_weather_hour @from_utc, @to_utc`
 - **Story:** US021
@@ -106,12 +106,12 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 #### T059 · `gold.usp_load_fact_trip @trip_month`
 - **Story:** US021
 - **ADO:** #104
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 105 min
 - **Sprint:** 5
 - **Depends on:** T041, T057, T061
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (fact.trip), docs/decisions.md ADR-010, ADR-013, ADR-017
 **Do**
 1. Claude teaches the "as of" lookup on an SCD2 dimension with a 2-station, 3-trip made-up example before any SQL.
@@ -119,10 +119,10 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 3. Run for 202604 twice.
 4. Claude adds `rpt.v_trip_daily_weather` in its own file under `sql/gold/` (one view per file, because `CREATE OR ALTER VIEW` must start its batch; T061) (moved here from T061 by ADR-029); Bharat runs it and `SELECT TOP 10`.
 **Acceptance**
-- [ ] Row count equals silver valid trips for 202604; `ride_id` unique.
-- [ ] Unknown-key share matches the conformance number from T043 (within rounding).
-- [ ] `rpt.v_trip_daily_weather` has one row per local date with trips.
-**Result:** —
+- [x] Row count equals silver valid trips for 202604; `ride_id` unique.
+- [x] Unknown-key share matches the conformance number from T043 (within rounding).
+- [x] `rpt.v_trip_daily_weather` has one row per local date with trips.
+**Result:** gold.usp_load_fact_trip (sql/gold/008): 202604 = 3,859,605 rows twice = silver, ride_id unique, 0 orphan keys; start unknown 100,939 (2.615%) = T043's 99,000 unmatched + 1,939 without a start station; rpt.v_trip_daily_weather (sql/gold/009) 30 days, 3,859,605 trips
 
 #### T060 · `gold.usp_load_fact_station_hour @from_utc, @to_utc`
 - **Story:** US021

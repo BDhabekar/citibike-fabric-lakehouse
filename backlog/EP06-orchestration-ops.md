@@ -37,12 +37,12 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 #### T065 · `pl_monthly_trips`
 - **Story:** US023
 - **ADO:** #115
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 90 min
 - **Sprint:** 5
 - **Depends on:** T026, T030, T041, T043, T059, T062, T067
 - **DP-700:** 1.4, 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/architecture.md §5
 **Do**
 1. Claude adds the `monthly` scope and the station checks to `sql/gold/005_dq_usp_run_checks.sql` (moved here from T062 by ADR-029): silver vs gold row reconciliation per trip month, key uniqueness on `fact.trip` and `dim.station`, orphan keys (no key outside `dim.station`), unknown-member share (warn, threshold from T043), one current station version per id. Bharat runs it.
@@ -51,27 +51,27 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 4. Run for `202604` twice.
 5. Force a failure: run with `trip_month = 209901`; check the log row, the alert and the run status.
 **Acceptance**
-- [ ] Green twice with identical counts at every step; `ctl.dq_result` all passed for the `monthly` scope.
-- [ ] The forced failure shows Failed, logs its message in `ctl.run_log` and sends the alert.
-**Result:** —
+- [x] Green twice with identical counts at every step; `ctl.dq_result` all passed for the `monthly` scope.
+- [x] The forced failure shows Failed, logs its message in `ctl.run_log` and sends the alert.
+**Result:** Built in dev by Claude: pl_monthly_trips (ex_trips_month, nb_bronze_trips, nb_silver_trips, sp_fact_trip, sp_dq_monthly, sp_watermark_set, sp_run_end, failure path as T067). 202604 twice, identical counts at every step: bronze 3,860,371, silver 3,859,605 with 766 quarantined; monthly checks passed. Forced failure trip_month 209901: run Failed, ctl.run_log holds the readable 404 message at both levels, Activator rule pl_monthly_trips_failed (Job events, ItemJobFailed) emailed about 10 s later.
 
 #### T066 · `pl_backfill`
 - **Story:** US023
 - **ADO:** #116
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 5
 - **Depends on:** T065
 - **DP-700:** 1.4
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §3
 **Do**
 1. `lkp_months`: `EXEC ctl.usp_month_list` with `backfill_first_month` and `backfill_last_month` from the library.
 2. `fe_months` **sequential** → `ex_monthly_trips` with `trip_month` from the current item.
 3. Run in dev (one month: 202604).
 **Acceptance**
-- [ ] Green; one `pl_monthly_trips` child run per month in the Monitoring hub.
-**Result:** —
+- [x] Green; one `pl_monthly_trips` child run per month in the Monitoring hub.
+**Result:** Built in dev by Claude: lkp_months (ctl.usp_month_list with the library range) into a sequential fe_months over ex_monthly_trips. Dev range 202604 to 202604: green, one pl_monthly_trips child run.
 
 #### T067 · Failure path, alert and a forced failure
 - **Story:** US023
@@ -92,7 +92,27 @@ As an operator, I want one daily run and one monthly run, so that nobody has to 
 - [x] The alert arrived; `ctl.run_log` has the failed step with its message; the run shows Failed.
 **Result:** pl_daily failure path in dev (workspace commit 0233cb9): per-stage set_v_error_<stage> + sp_end_<stage>_failed, sp_run_end_failed (sp_run_end Failed|Skipped, handlers Completed|Skipped), fail_pipeline; sp_dq_daily no retry. Alert: rule pl_daily_failed in act_citibike_alerts (ws-citibike-test) on ItemJobFailed for pl_daily, email to the tenant admin picked from the list (the wizard's prefilled sign-in name has no mailbox; runs 609da610 and 790fa34a fired without mail). Forced failure (duplicate hour 2026-06-15 12:00): run 5dde9ca3 Failed, ctl.run_log pl_daily and sp_dq_daily failed with the 50122 text, rule fired 10:28:21 UTC, email in the inbox 10:28:32 UTC; cleanup reload, green runs 4fc505fe (304 s) and f4890569 (270 s)
 
-## FT21 · Monitoring and troubleshooting
+#### T090 · Gold step that cannot pass on an empty window
+- **Story:** US023
+- **ADO:** #157
+- **Owner:** Claude builds
+- **Estimate:** 45 min
+- **Sprint:** 4
+- **Depends on:** T064, T079
+- **DP-700:** 1.4, 3.2
+- **Status:** done
+- **Read first:** docs/decisions.md ADR-036; sql/gold/005_dq_usp_run_checks.sql; docs/runbooks/release.md
+**Pass B (ADR-036, added in T079).** Prod's first `pl_daily` copied 0 hours into `dim.weather_hour` while silver held 3,768, and the checks passed 0 against 0: the SQL analytics endpoint had not yet served the new silver table's rows.
+**Do**
+1. Check Microsoft's page for refreshing a SQL analytics endpoint's metadata from a pipeline (REST call or activity), and its cost and limits.
+2. In `pl_daily`, refresh `lh_silver`'s SQL analytics endpoint after the silver stage and before `sp_dim_weather_hour`; the endpoint is found by name, no id in Git (ADR-032). *(Built Dec 5, 2026 as the last step of `nb_silver_weather_hourly`, through `nb_lib_common.refresh_sql_endpoint`, not as a separate activity: Microsoft's Refresh SQL Endpoint activity asks for a connection and the endpoint id, and a notebook activity of its own would start a second Spark session on the F4. ADR-036 "Built".)*
+3. In `dq.usp_run_checks`, `weather_hour_reconciles_with_silver` fails when the silver window is empty while silver has rows.
+4. Prove both: on a stage whose silver table is new (or in dev with the window moved past silver's last hour for the guard), the guard fails with a readable message; with the refresh, a first run loads the window.
+**Acceptance**
+- [x] A run whose silver window is empty fails the reconciliation check with a message that names the window.
+- [x] A first `pl_daily` on a fresh silver table loads gold without a second run.
+**Result:** pl_daily in dev: nb_silver_weather_hourly ends with nb_lib_common.refresh_sql_endpoint (lh_silver endpoint by name, REST refreshMetadata, 3 tries), dq.usp_run_checks takes the gold window and fails an empty silver window with a 50122 that names it; window past silver failed as designed; dev weather_hourly dropped and pl_daily t090-fresh-silver rebuilt 5,952 hours and loaded gold 5,952 = silver in one run (refresh Success, checks 240/0); workspace commit c1cc47a
+
 
 ### US024 · Health and capacity visible, errors diagnosable
 As an operator, I want to see what ran, what it cost in capacity, and why something failed, so that I can fix problems without guessing.

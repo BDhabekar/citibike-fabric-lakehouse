@@ -17,7 +17,7 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 - **Sprint:** 5
 - **Depends on:** T007, T054
 - **DP-700:** 1.3
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/environments.md §1, §3; docs/decisions.md ADR-013
 **Do**
 1. Claude explains the four workspace roles and item sharing, and why the analyst gets item-level Read on the warehouse rather than a workspace role in dev.
@@ -36,7 +36,7 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 - **Sprint:** 5
 - **Depends on:** T059, T071
 - **DP-700:** 1.3
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/data-contracts.md §5 (sec), docs/decisions.md ADR-013
 **Do**
 1. Claude teaches RLS (predicate function plus security policy), DDM and column-level `DENY`, each on a 3-row example, before any statement.

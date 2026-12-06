@@ -1,0 +1,35 @@
+table region
+	lineageTag: 05c380fd-0d3c-48f0-8c32-05b4994c1075
+	sourceLineageTag: [dim].[region]
+
+	column region_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(20)
+		lineageTag: f37073c6-dd80-4f7d-9db7-13d0c0392efb
+		sourceLineageTag: region_id
+		summarizeBy: none
+		sourceColumn: region_id
+
+		annotation SummarizationSetBy = Automatic
+
+	/// GBFS region name; Unknown for -1.
+	column region_name
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: cba60b83-2262-40e2-87a8-ae5b8b236808
+		sourceLineageTag: region_name
+		summarizeBy: none
+		sourceColumn: region_name
+
+		annotation SummarizationSetBy = Automatic
+
+	partition region = entity
+		mode: directLake
+		source
+			entityName: region
+			schemaName: dim
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+
