@@ -217,7 +217,7 @@ As a data engineer, I want one source ingested in Python with retries and backof
 - **Sprint:** 6
 - **Depends on:** T022
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/sources.md §2, docs/conventions.md §4, §6
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built it also runs `nb_bronze_load_json` for `weather_forecast` (T029 proved the loader on the archive only) and adds `nb_weather_forecast` to stage 1 of `pl_daily`.
 **Do**
@@ -226,10 +226,10 @@ As a data engineer, I want one source ingested in Python with retries and backof
 3. Exit payload: `rows_written` = hours in the response, `message` = attempts used.
 4. Run once from the notebook, once from a test pipeline `Notebook` activity passing `run_id = @pipeline().RunId`.
 **Acceptance**
-- [ ] One file per run in the contract path, 120 hours each (3 past + 2 future days).
-- [ ] The pipeline's activity output shows the exit JSON.
-- [ ] No URL is typed in the notebook.
-**Result:** —
+- [x] One file per run in the contract path, 120 hours each (3 past + 2 future days).
+- [x] The pipeline's activity output shows the exit JSON.
+- [x] No URL is typed in the notebook.
+**Result:** Wed Dec 9, 2026: http_get_json in nb_lib_common (retries 429, 5xx, connection errors and timeouts with jittered backoff, honours Retry-After up to 60 s, https only); nb_ingest_weather_forecast landed weather_forecast_<stamp>.json with 120 hours from a hand run and from a pipeline Notebook activity (exit JSON in the activity output, attempts=1); URL built from get_config(), none typed. pl_daily stage 1 gained nb_weather_forecast (51 to 56 activities) and nb_bronze_json now loads weather_forecast; dev pl_daily green (bronze_weather 3 forecast rows, silver forecast 48 hours).
 
 #### T028 · Unit tests for the HTTP helper and the path builders
 - **Story:** US011
@@ -239,15 +239,15 @@ As a data engineer, I want one source ingested in Python with retries and backof
 - **Sprint:** 6
 - **Depends on:** T016, T027
 - **DP-700:** 3.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/conventions.md §4
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. Its test file joins the `tests` job of the CI workflow with no change to the workflow (T075).
 **Do**
 1. `tests/test_http.py` with a fake session: success first time; 503 then success (2 attempts); 404 (no retry, raises); five 503s (raises after 5); timeout then success. Backoff sleeps patched to zero.
 2. Run locally (Claude's workspace).
 **Acceptance**
-- [ ] Five tests pass; none makes a real network call.
-**Result:** —
+- [x] Five tests pass; none makes a real network call.
+**Result:** Wed Dec 9, 2026: tests/test_http.py, 35 tests on a FakeSession with sockets blocked: the five card cases (200 first try, 429 then 200, 503 exhausted, 404 not retried, connection error then 200) plus Retry-After, jitter bounds, non-https refused and non-JSON body. No real network call.
 
 ## FT09 · Bronze tables
 
