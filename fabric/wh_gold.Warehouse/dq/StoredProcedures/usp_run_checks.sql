@@ -34,7 +34,13 @@
 --     above 5% means the feed or the join changed.
 --   * station_key_unique (error, 0%): station_version_key appears once in dim.station.
 --   * station_one_current_version (error, 0%): no station_id has two current versions.
--- The station-hour checks come with T060 (version 1.1).
+--   Station hours (T060, version 1.1), same window:
+--   * station_hour_reconciles_with_silver (error, 0%): every silver station-hour of the window is
+--     in fact.station_hour and every fact row of the window is in silver. An empty window passes
+--     (the live stream may be paused on purpose); the weather check guards the window.
+--   * station_hour_key_unique (error, 0%): station_id + hour_utc appears once in the fact.
+--   * station_hour_empty_within_samples (error, 0%): minutes_empty and minutes_full never exceed samples.
+--   * station_hour_station_known (warn, 5%): station-hours with no station version (-1).
 --
 -- Points to say about it:
 --   * Every check is one INSERT ... SELECT into ctl.dq_result stamped with the same
@@ -165,6 +171,59 @@ BEGIN
                @checked_at
           FROM (SELECT COUNT(*) AS rows_checked, COUNT(*) - COUNT(DISTINCT date_key) AS rows_failed
                   FROM dim.[date]) AS c;
+
+        -- Station hours (T060, version 1.1), over the same window. An empty window passes here:
+        -- the live stream can be paused on purpose (dev, to save capacity), and the weather check
+        -- above already guards the window itself.
+        DECLARE @sh_silver int, @sh_missing int, @sh_extra int;
+        DECLARE @sh_counts nvarchar(max) = N'
+            SELECT @sh_silver = COUNT(*)
+              FROM lh_silver.dbo.station_status_hourly AS s
+             WHERE s.hour_utc >= @window_from AND s.hour_utc < @window_to;
+            SELECT @sh_missing = COUNT(*)
+              FROM lh_silver.dbo.station_status_hourly AS s
+             WHERE s.hour_utc >= @window_from AND s.hour_utc < @window_to
+               AND NOT EXISTS (SELECT 1 FROM fact.station_hour AS f
+                                WHERE f.station_id = s.station_id AND f.hour_utc = s.hour_utc);
+            SELECT @sh_extra = COUNT(*)
+              FROM fact.station_hour AS f
+             WHERE f.hour_utc >= @window_from AND f.hour_utc < @window_to
+               AND NOT EXISTS (SELECT 1 FROM lh_silver.dbo.station_status_hourly AS s
+                                WHERE s.station_id = f.station_id AND s.hour_utc = f.hour_utc);';
+        EXEC sp_executesql @sh_counts,
+             N'@window_from datetime2(6), @window_to datetime2(6), @sh_silver int OUTPUT, @sh_missing int OUTPUT, @sh_extra int OUTPUT',
+             @window_from = @window_from, @window_to = @window_to,
+             @sh_silver = @sh_silver OUTPUT, @sh_missing = @sh_missing OUTPUT, @sh_extra = @sh_extra OUTPUT;
+
+        INSERT INTO ctl.dq_result
+            (run_id, layer, table_name, rule_name, severity, rows_checked, rows_failed,
+             fail_pct, threshold_pct, passed, checked_at_utc)
+        SELECT @run_id, 'gold', c.table_name, c.rule_name, c.severity, c.rows_checked, c.rows_failed,
+               CASE WHEN c.rows_checked = 0 THEN 0
+                    ELSE CAST(100.0 * c.rows_failed / c.rows_checked AS decimal(9,4)) END,
+               c.threshold_pct,
+               CASE WHEN c.rows_checked = 0 THEN CASE WHEN c.rows_failed = 0 THEN 1 ELSE 0 END
+                    WHEN 100.0 * c.rows_failed / c.rows_checked <= c.threshold_pct THEN 1 ELSE 0 END,
+               @checked_at
+          FROM (
+                SELECT 'fact.station_hour' AS table_name, 'station_hour_reconciles_with_silver' AS rule_name,
+                       'error' AS severity, CAST(@sh_silver AS bigint) AS rows_checked,
+                       CAST(@sh_missing + @sh_extra AS bigint) AS rows_failed, CAST(0 AS decimal(9,4)) AS threshold_pct
+                UNION ALL
+                SELECT 'fact.station_hour', 'station_hour_key_unique', 'error', COUNT_BIG(*),
+                       COUNT_BIG(*) - COUNT_BIG(DISTINCT CONCAT(station_id, '|', CONVERT(varchar(27), hour_utc, 126))), 0
+                  FROM fact.station_hour
+                UNION ALL
+                SELECT 'fact.station_hour', 'station_hour_empty_within_samples', 'error', COUNT_BIG(*),
+                       SUM(CAST(CASE WHEN minutes_empty > samples OR minutes_full > samples THEN 1 ELSE 0 END AS bigint)), 0
+                  FROM fact.station_hour
+                 WHERE hour_utc >= @window_from AND hour_utc < @window_to
+                UNION ALL
+                SELECT 'fact.station_hour', 'station_hour_station_known', 'warn', COUNT_BIG(*),
+                       SUM(CAST(CASE WHEN station_version_key = -1 THEN 1 ELSE 0 END AS bigint)), 5
+                  FROM fact.station_hour
+                 WHERE hour_utc >= @window_from AND hour_utc < @window_to
+               ) AS c;
     END;
 
     IF @scope = 'monthly'
