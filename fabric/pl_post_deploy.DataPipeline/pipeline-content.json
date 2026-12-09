@@ -1,7 +1,30 @@
 {
   "properties": {
-    "description": "Post-deployment set-up of a stage (T078, ADR-014): deployment moves items but no data, so after each deploy this run makes the stage ready for pl_daily. 1 lh_bronze folders and the seed-file check (nb_post_deploy), 2 ctl config and the weather watermark (ctl.usp_seed_config, weather_backfill_start from vl_citibike), 3 dim.date. Every step is safe to run again. Failure path as pl_daily (T067).",
     "activities": [
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('df_weather_codes: ', substring(activity('df_weather_codes').error.message, 0, min(length(activity('df_weather_codes').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_weather_codes",
+        "description": "Step 4 failure path: keeps the failed activity and its error for the run row.",
+        "dependsOn": [
+          {
+            "activity": "df_weather_codes",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
       {
         "type": "SetVariable",
         "typeProperties": {
@@ -161,8 +184,7 @@
       {
         "type": "SqlServerStoredProcedure",
         "typeProperties": {
-          "storedProcedureName": "[gold].[usp_load_dim_date]",
-          "storedProcedureParameters": {}
+          "storedProcedureName": "[gold].[usp_load_dim_date]"
         },
         "linkedService": {
           "name": "wh_gold",
@@ -184,7 +206,7 @@
           "secureOutput": false
         },
         "name": "sp_dim_date",
-        "description": "Step 3 (gold): reloads dim.date, 2026-01-01 to 2027-12-31 (delete and insert, ADR-017). Version 1.1 adds the df_weather_codes refresh after it (T056).",
+        "description": "Step 3 (gold): reloads dim.date, 2026-01-01 to 2027-12-31 (delete and insert, ADR-017). Then df_weather_codes refreshes dim.weather_code (T056).",
         "dependsOn": [
           {
             "activity": "sp_seed_config",
@@ -246,7 +268,7 @@
         "description": "Closes the ctl.run_log row; details_json carries the notebook's exit JSON (folders created, seed rows).",
         "dependsOn": [
           {
-            "activity": "sp_dim_date",
+            "activity": "df_weather_codes",
             "dependencyConditions": [
               "Succeeded"
             ]
@@ -403,6 +425,13 @@
               "Completed",
               "Skipped"
             ]
+          },
+          {
+            "activity": "set_v_error_weather_codes",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
           }
         ]
       },
@@ -425,12 +454,38 @@
             ]
           }
         ]
+      },
+      {
+        "type": "RefreshDataflow",
+        "typeProperties": {
+          "dataflowId": "cf4cd149-a7ec-b5ba-4efb-e562421c4a5d",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "notifyOption": "NoNotification",
+          "dataflowType": "DataflowFabric",
+          "executeMashupQueriesOnly": true
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "df_weather_codes",
+        "description": "Step 4 (gold): refreshes df_weather_codes, which replaces dim.weather_code from lh_bronze Files/seed/wmo_weather_codes.csv (T056, version 1.1).",
+        "dependsOn": [
+          {
+            "activity": "sp_dim_date",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
       }
     ],
     "parameters": {
       "run_id": {
-        "type": "string",
-        "defaultValue": ""
+        "type": "string"
       }
     },
     "libraryVariables": {
@@ -450,8 +505,7 @@
         "type": "String"
       },
       "v_error": {
-        "type": "String",
-        "defaultValue": ""
+        "type": "String"
       }
     }
   }
