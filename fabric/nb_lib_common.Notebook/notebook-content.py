@@ -1357,3 +1357,121 @@ def refresh_sql_endpoint(lakehouse, table, attempts=3, pause_seconds=20):
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# CELL ********************
+
+# Calling a JSON API with retries (T027; docs/sources.md §2). The session is passed in, so the function never
+# opens a connection of its own and CI can test it with a fake session (tests/test_http.py, T028).
+HTTP_RETRY_STATUS_MIN = 500  # any 5xx is retried, plus 429
+HTTP_RETRY_AFTER_MAX_SECONDS = 60
+
+
+class HttpRetryExhausted(RuntimeError):
+    """Every attempt failed with a retryable error (429, 5xx, connection error or timeout)."""
+
+
+def _retryable_errors():
+    """Exceptions worth another attempt: the built-in connection and timeout errors, and requests' own."""
+    errors = [ConnectionError, TimeoutError]
+    try:
+        import requests
+
+        errors += [requests.ConnectionError, requests.Timeout]
+    except ImportError:  # CI has no requests; the fake session raises the built-in errors
+        pass
+    return tuple(errors)
+
+
+def _is_retryable_status(status):
+    return status == 429 or HTTP_RETRY_STATUS_MIN <= status <= 599
+
+
+def backoff_seconds(attempt, backoff_base=2, jitter=0.0, retry_after=None):
+    """Seconds to wait after failed attempt `attempt` (1-based): backoff_base ** attempt plus jitter.
+
+    With the defaults that is 2, 4, 8 and 16 s before attempts 2 to 5 (docs/sources.md §2). jitter is a value
+    in [0, 1) seconds added on top, so parallel callers do not retry in step. A Retry-After header of a 429,
+    in whole seconds, wins when it asks for longer, capped at HTTP_RETRY_AFTER_MAX_SECONDS.
+    """
+    if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 1:
+        raise ValueError(f"attempt must be an int >= 1, got {_preview(attempt)}")
+    if not isinstance(jitter, (int, float)) or not 0 <= jitter < 1:
+        raise ValueError(f"jitter must be in [0, 1), got {_preview(jitter)}")
+    wait = backoff_base ** attempt + jitter
+    if retry_after is not None:
+        try:
+            asked = float(retry_after)
+        except (TypeError, ValueError):
+            asked = None  # an HTTP date or junk: keep the backoff
+        if asked is not None and asked > wait:
+            wait = min(asked, HTTP_RETRY_AFTER_MAX_SECONDS)
+    return wait
+
+
+def http_get_json(session, url, params=None, timeout=30, max_attempts=5, backoff_base=2, sleep=None, jitter=None):
+    """GET `url` with `params` through `session` and return (data, attempts, text).
+
+    data: the parsed JSON; attempts: how many calls it took (1 = first time); text: the response body as
+    received, which the caller lands unchanged. Retries only on 429, 5xx, a connection error or a timeout,
+    waiting backoff_seconds() between attempts; any other HTTP error (a 404, a 400) raises at once with
+    requests' HTTPError (or RuntimeError for a session without raise_for_status), and a body that is not
+    JSON raises ValueError, because asking again would get the same answer. HttpRetryExhausted when
+    max_attempts all fail. sleep and jitter are for tests (defaults: time.sleep, random.random).
+    """
+    import random
+    import time
+
+    if not isinstance(url, str) or not url.startswith("https://"):
+        raise ValueError(f"url must be an https:// URL, got {_preview(url)}")
+    if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or max_attempts < 1:
+        raise ValueError(f"max_attempts must be an int >= 1, got {_preview(max_attempts)}")
+    sleep = sleep or time.sleep
+    jitter = jitter or random.random
+    retryable = _retryable_errors()
+    last = None
+    for attempt in range(1, max_attempts + 1):
+        retry_after = None
+        try:
+            response = session.get(url, params=params, timeout=timeout)
+        except retryable as exc:
+            last = f"{type(exc).__name__}: {_preview(str(exc), 200)}"
+        else:
+            status = response.status_code
+            if 200 <= status <= 299:
+                text = response.text
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    raise ValueError(f"{url} returned {status} but the body is not JSON: {_preview(text, 200)}") from None
+                return data, attempt, text
+            if not _is_retryable_status(status):
+                if hasattr(response, "raise_for_status"):
+                    response.raise_for_status()
+                raise RuntimeError(f"{url} returned {status}: {_preview(getattr(response, 'text', ''), 200)}")
+            last = f"HTTP {status}"
+            retry_after = (getattr(response, "headers", None) or {}).get("Retry-After")
+        if attempt < max_attempts:
+            sleep(backoff_seconds(attempt, backoff_base, jitter(), retry_after))
+    raise HttpRetryExhausted(f"{url}: {max_attempts} attempts failed, last: {last}")
+
+
+def open_meteo_hours(data):
+    """Number of hours in an Open-Meteo response (len of hourly.time); ValueError when it has none.
+
+    Every hourly array must be as long as `time`: a shorter one would land as nulls in silver, so it fails here.
+    """
+    hourly = data.get("hourly") if isinstance(data, dict) else None
+    times = hourly.get("time") if isinstance(hourly, dict) else None
+    if not isinstance(times, list) or not times:
+        raise ValueError("Open-Meteo response has no hourly.time array")
+    short = sorted(k for k, v in hourly.items() if not isinstance(v, list) or len(v) != len(times))
+    if short:
+        raise ValueError(f"hourly arrays not as long as hourly.time ({len(times)}): {short}")
+    return len(times)
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }

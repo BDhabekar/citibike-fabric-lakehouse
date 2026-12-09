@@ -179,6 +179,160 @@
               "type": "String"
             },
             "step_name": {
+              "value": "nb_weather_forecast",
+              "type": "String"
+            },
+            "environment": {
+              "value": {
+                "value": "@pipeline().libraryVariables.vl_citibike_env_name",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_start_nb_weather_forecast",
+        "description": "Stage 1: opens the ctl.run_log row for nb_weather_forecast.",
+        "dependsOn": [
+          {
+            "activity": "sp_run_start",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "TridentNotebook",
+        "typeProperties": {
+          "notebookId": "9d178291-3c8a-b42a-45d5-26e2bcd952bb",
+          "workspaceId": "00000000-0000-0000-0000-000000000000",
+          "parameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        },
+        "policy": {
+          "timeout": "0.00:30:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "nb_weather_forecast",
+        "description": "Stage 1: lands one Open-Meteo forecast response (3 past + 2 future days) in bronze Files (T027).",
+        "dependsOn": [
+          {
+            "activity": "sp_start_nb_weather_forecast",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_weather_forecast",
+              "type": "String"
+            },
+            "status": {
+              "value": "succeeded",
+              "type": "String"
+            },
+            "details_json": {
+              "value": {
+                "value": "@activity('nb_weather_forecast').output.result.exitValue",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_weather_forecast",
+        "description": "Stage 1: closes the ctl.run_log row for nb_weather_forecast.",
+        "dependsOn": [
+          {
+            "activity": "nb_weather_forecast",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_start]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "pipeline_name": {
+              "value": {
+                "value": "@pipeline().PipelineName",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
               "value": "nb_bronze_json",
               "type": "String"
             },
@@ -224,6 +378,12 @@
             "dependencyConditions": [
               "Succeeded"
             ]
+          },
+          {
+            "activity": "sp_end_nb_weather_forecast",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
           }
         ]
       },
@@ -241,7 +401,7 @@
               "type": "string"
             },
             "source_ids": {
-              "value": "weather_archive,gbfs_station_information,gbfs_system_regions",
+              "value": "weather_archive,weather_forecast,gbfs_station_information,gbfs_system_regions",
               "type": "string"
             }
           }
@@ -1374,6 +1534,13 @@
               "Completed",
               "Skipped"
             ]
+          },
+          {
+            "activity": "sp_end_nb_weather_forecast_failed",
+            "dependencyConditions": [
+              "Completed",
+              "Skipped"
+            ]
           }
         ]
       },
@@ -2397,6 +2564,89 @@
         "dependsOn": [
           {
             "activity": "set_v_error_dim_station",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SetVariable",
+        "typeProperties": {
+          "variableName": "v_error",
+          "value": {
+            "value": "@concat('nb_weather_forecast: ', substring(activity('nb_weather_forecast').error.message, 0, min(length(activity('nb_weather_forecast').error.message), 3800)))",
+            "type": "Expression"
+          }
+        },
+        "policy": {
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "set_v_error_nb_weather_forecast",
+        "description": "Stage 1 failure path: keeps the failed activity and its error for the pl_daily row.",
+        "dependsOn": [
+          {
+            "activity": "nb_weather_forecast",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ]
+      },
+      {
+        "type": "SqlServerStoredProcedure",
+        "typeProperties": {
+          "storedProcedureName": "[ctl].[usp_run_end]",
+          "storedProcedureParameters": {
+            "run_id": {
+              "value": {
+                "value": "@variables('v_run_id')",
+                "type": "Expression"
+              },
+              "type": "String"
+            },
+            "step_name": {
+              "value": "nb_weather_forecast",
+              "type": "String"
+            },
+            "status": {
+              "value": "failed",
+              "type": "String"
+            },
+            "error_message": {
+              "value": {
+                "value": "@substring(activity('nb_weather_forecast').error.message, 0, min(length(activity('nb_weather_forecast').error.message), 3800))",
+                "type": "Expression"
+              },
+              "type": "String"
+            }
+          }
+        },
+        "linkedService": {
+          "name": "wh_gold",
+          "properties": {
+            "type": "DataWarehouse",
+            "typeProperties": {
+              "artifactId": "df9d83c6-f1b8-9178-4aba-51e76a159bdd",
+              "endpoint": "lcifuem2kdsutbmwwdeecs6nfu-bajdlwq5druedlsqfjmpjempoe.datawarehouse.fabric.microsoft.com",
+              "workspaceId": "00000000-0000-0000-0000-000000000000"
+            },
+            "annotations": []
+          }
+        },
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureInput": false,
+          "secureOutput": false
+        },
+        "name": "sp_end_nb_weather_forecast_failed",
+        "description": "Stage 1 failure path: closes the ctl.run_log row for nb_weather_forecast as failed, with the error.",
+        "dependsOn": [
+          {
+            "activity": "set_v_error_nb_weather_forecast",
             "dependencyConditions": [
               "Succeeded"
             ]

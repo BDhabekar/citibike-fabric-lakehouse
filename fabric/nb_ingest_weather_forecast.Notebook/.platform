@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "nb_ingest_weather_forecast"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9d178291-3c8a-b42a-45d5-26e2bcd952bb"
+  }
+}
