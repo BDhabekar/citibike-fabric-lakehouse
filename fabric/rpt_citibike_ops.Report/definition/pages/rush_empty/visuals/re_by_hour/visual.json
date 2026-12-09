@@ -1,0 +1,97 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "re_by_hour",
+  "position": {
+    "x": 800,
+    "y": 175,
+    "z": 5000,
+    "height": 495,
+    "width": 460,
+    "tabOrder": 5000
+  },
+  "visual": {
+    "visualType": "columnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "station_hour"
+                    }
+                  },
+                  "Property": "hour_of_day_local"
+                }
+              },
+              "queryRef": "station_hour.hour_of_day_local",
+              "nativeQueryRef": "hour_of_day_local",
+              "displayName": "Hour (NY time)"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "station_hour"
+                    }
+                  },
+                  "Property": "Rush minutes empty"
+                }
+              },
+              "queryRef": "station_hour.Rush minutes empty",
+              "nativeQueryRef": "Rush minutes empty"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "station_hour"
+                  }
+                },
+                "Property": "hour_of_day_local"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": true
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Empty minutes by rush hour'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

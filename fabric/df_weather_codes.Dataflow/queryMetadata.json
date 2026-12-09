@@ -1,0 +1,34 @@
+{
+  "formatVersion": "202502",
+  "computeEngineSettings": {
+    "allowModernEvaluationEngine": true
+  },
+  "name": "df_weather_codes",
+  "queryGroups": [],
+  "documentLocale": "en-US",
+  "queriesMetadata": {
+    "weather_code": {
+      "queryId": "8565e3d4-7f72-427d-8b25-c5847216fea4",
+      "queryName": "weather_code"
+    },
+    "weather_code_DataDestination": {
+      "queryId": "786cc6be-ff81-4695-8530-fa3a12a1a4df",
+      "queryName": "weather_code_DataDestination",
+      "isHidden": true,
+      "loadEnabled": false
+    }
+  },
+  "connections": [
+    {
+      "path": "Lakehouse",
+      "kind": "Lakehouse",
+      "connectionId": "{\"ClusterId\":\"8a6d69cd-3856-4897-b2de-16a1d9d83ef8\",\"DatasourceId\":\"e3d811ec-b77b-4c56-aed9-e0087fff5fc1\"}"
+    },
+    {
+      "path": "Warehouse",
+      "kind": "Warehouse",
+      "connectionId": "{\"ClusterId\":\"8a6d69cd-3856-4897-b2de-16a1d9d83ef8\",\"DatasourceId\":\"c56c1bc3-326a-44b1-aa4f-9c1b15e4b0b7\"}"
+    }
+  ],
+  "allowNativeQueries": false
+}

@@ -1475,3 +1475,107 @@ def open_meteo_hours(data):
 # META   "language": "python",
 # META   "language_group": "synapse_pyspark"
 # META }
+
+# CELL ********************
+
+# Station status by hour (T052, T053; docs/data-contracts.md §3 station_status_hourly, ADR-009, ADR-019).
+# Input: station_status rows read through the lh_silver shortcut kql_station_status (one row per station per poll).
+from datetime import timedelta
+
+STATION_HOUR_TZ = "America/New_York"
+STATION_HOUR_OVERLAP_HOURS = 2
+STATION_HOUR_COLUMNS = (
+    "station_id", "hour_utc", "status_date_utc", "hour_local", "samples",
+    "avg_bikes_available", "min_bikes_available", "max_bikes_available", "avg_ebikes_available",
+    "avg_docks_available", "minutes_empty", "minutes_full", "minutes_not_renting",
+)
+STATION_HOUR_RULES = [
+    {"name": "samples_in_range", "severity": "error", "condition": "samples BETWEEN 1 AND 60", "threshold_pct": 0,
+     "reason": "an hour has 1 to 60 distinct minutes"},
+    {"name": "empty_within_samples", "severity": "error", "condition": "minutes_empty <= samples", "threshold_pct": 0,
+     "reason": "minutes_empty counts minutes that are also samples"},
+    {"name": "full_within_samples", "severity": "error", "condition": "minutes_full <= samples", "threshold_pct": 0,
+     "reason": "minutes_full counts minutes that are also samples"},
+    {"name": "key_unique", "severity": "error", "condition": "_rows_for_key = 1", "threshold_pct": 0,
+     "reason": "one row per station_id and hour_utc"},
+]
+
+
+def _floor_hour(ts):
+    return ts.replace(minute=0, second=0, microsecond=0)
+
+
+def station_hour_window(watermark, now_utc, first_hour, overlap_hours=STATION_HOUR_OVERLAP_HOURS):
+    """The hours to recompute, as (from_inclusive, to_exclusive) naive UTC datetimes, or None when none are complete.
+
+    watermark: max hour_utc already in the table (None for an empty table). The window starts overlap_hours
+    before it, so a late poll inside those hours updates its hour on the next run; with no watermark it starts
+    at first_hour, the first hour the source holds. It ends at the start of the current hour: only complete
+    hours are written. Arguments are naive UTC datetimes (the session time zone is UTC, ADR-009).
+    """
+    for name, value in (("now_utc", now_utc), ("first_hour", first_hour), ("watermark", watermark)):
+        if value is not None and (not isinstance(value, datetime) or value.tzinfo is not None):
+            raise ValueError(f"{name} must be a naive UTC datetime, got {_preview(value)}")
+    if now_utc is None:
+        raise ValueError("now_utc is required")
+    if watermark is None and first_hour is None:
+        return None  # nothing in the table and nothing in the source
+    start = _floor_hour(watermark) - timedelta(hours=overlap_hours) if watermark is not None else _floor_hour(first_hour)
+    end = _floor_hour(now_utc)
+    return (start, end) if start < end else None
+
+
+def aggregate_station_hour(polls):
+    """station_status polls -> one row per station per UTC hour, the station_status_hourly columns but _updated_ts.
+
+    Two polls in the same minute count once: each station-minute keeps its latest poll (by poll_time, then
+    ingest_time). samples = distinct minutes with a reading; minutes_empty = minutes with no bike and the
+    station renting; minutes_full = minutes with no dock and the station returning; minutes_not_renting =
+    minutes with is_renting false (an unknown flag counts in none of the three). hour_local is the New York
+    wall-clock hour, computed once here (ADR-009), so the repeated 01:00 of a clock change stays two rows.
+    """
+    required = ("station_id", "num_bikes_available", "num_ebikes_available", "num_docks_available",
+                "is_renting", "is_returning", "poll_time", "ingest_time")
+    _require_columns(polls, required, "station_status polls")
+    minute = F.date_trunc("minute", "poll_time")
+    latest_in_minute = Window.partitionBy("station_id", "_minute").orderBy(
+        F.col("poll_time").desc(), F.col("ingest_time").desc_nulls_last()
+    )
+    per_minute = (
+        polls.filter(F.col("station_id").isNotNull() & F.col("poll_time").isNotNull())
+        .withColumn("_minute", minute)
+        .withColumn("_n", F.row_number().over(latest_in_minute))
+        .filter(F.col("_n") == 1)
+    )
+    renting = F.col("is_renting") == F.lit(True)
+    returning = F.col("is_returning") == F.lit(True)
+    hourly = (
+        per_minute.withColumn("hour_utc", F.date_trunc("hour", "poll_time"))
+        .groupBy("station_id", "hour_utc")
+        .agg(
+            F.count(F.lit(1)).cast("int").alias("samples"),
+            F.avg("num_bikes_available").alias("avg_bikes_available"),
+            F.min("num_bikes_available").cast("int").alias("min_bikes_available"),
+            F.max("num_bikes_available").cast("int").alias("max_bikes_available"),
+            F.avg("num_ebikes_available").alias("avg_ebikes_available"),
+            F.avg("num_docks_available").alias("avg_docks_available"),
+            F.sum(F.when((F.col("num_bikes_available") == 0) & renting, 1).otherwise(0)).cast("int").alias("minutes_empty"),
+            F.sum(F.when((F.col("num_docks_available") == 0) & returning, 1).otherwise(0)).cast("int").alias("minutes_full"),
+            F.sum(F.when(F.col("is_renting") == F.lit(False), 1).otherwise(0)).cast("int").alias("minutes_not_renting"),
+        )
+        .withColumn("status_date_utc", F.to_date("hour_utc"))
+        .withColumn("hour_local", F.from_utc_timestamp("hour_utc", STATION_HOUR_TZ))
+    )
+    return hourly.select(*STATION_HOUR_COLUMNS)
+
+
+def with_key_counts(hourly):
+    """hourly plus _rows_for_key (rows sharing station_id and hour_utc), for the key_unique rule."""
+    return hourly.withColumn("_rows_for_key", F.count(F.lit(1)).over(Window.partitionBy("station_id", "hour_utc")))
+
+# METADATA ********************
+
+# META {
+# META   "language": "python",
+# META   "language_group": "synapse_pyspark"
+# META }

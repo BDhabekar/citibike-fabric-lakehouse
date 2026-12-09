@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Dataflow",
+    "displayName": "df_weather_codes"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "cf4cd149-a7ec-b5ba-4efb-e562421c4a5d"
+  }
+}
