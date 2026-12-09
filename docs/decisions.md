@@ -347,3 +347,5 @@ Each decision has the options that were turned down, because "why not X?" is the
 **If decided.** The runbook gets "start a demo window" and "end a demo window" steps (Eventstream source Activate or Topology Resume with `{"startType":"Now"}`; `rush_hour_empty` Start or Stop), and T089's last-day stop becomes a check that both are already off.
 
 **Done meanwhile (Dec 9, 2026, 22:53 IST).** Prod's `rush_hour_empty` stopped (Bharat's yes). Activator then warned that stopping rules does not stop the event source: the KQL query source (folder `kqs_citibike` in `act_citibike_alerts`) keeps ingesting until that folder is deleted. It was left in place; whether the prod Eventhouse still stays awake is read from Capacity Metrics next, and deleting and later rebuilding the source is the further step if it does.
+
+**Done meanwhile (Dec 9, 2026, 23:13 to 23:17 IST, Bharat's yes).** The Activator query source (folder `kqs_citibike`, with `rush_hour_empty`) deleted in prod, and query acceleration on prod's `station_scd2_sc` turned off, so nothing should read prod's KQL database while the stream is paused. Demo-window steps are in docs/runbooks/alert-rule.md.
