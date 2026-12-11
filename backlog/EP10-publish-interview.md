@@ -17,7 +17,7 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 - **Sprint:** 5
 - **Depends on:** T080, T082
 - **DP-700:** —
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/architecture.md, docs/decisions.md, the Result lines of every done task (`tools/backlog.py summary` and the epic files)
 **Do**
 1. Sections: what it answers; what version 1.0 holds and what waits for 1.1 (ADR-029); the picture; one run, step by step; design decisions with what was rejected (from the ADRs); numbers (rows per layer, run times, rejects, CU of a daily run); cost (₹0 on the trial, what an F2 would cost); security; CI/CD; Fabric vs Databricks (a short table drawn from the Olist project); known gaps; "at 100 times the scale"; how it was built (one line: built with an AI assistant, Claude, as in the Olist repo); attributions.
@@ -26,7 +26,7 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 **Acceptance**
 - [ ] Every number in the README traces to a Result line or a query.
 - [ ] Bharat has read it and approved it.
-**Result:** —
+**Result:** In progress. Fri Dec 11, 2026: README already at v1.1.0 (sections of step 1, numbers traced to Result lines); prod report and Real-Time Dashboard screenshots added to `docs/img/` with a "What it looks like in prod" section; Direct Lake fallback line and the dropped tasks added. Waiting for Bharat's read and approval.
 
 #### T085 · Evidence pack
 - **Story:** US029

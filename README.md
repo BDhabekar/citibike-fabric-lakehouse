@@ -9,6 +9,16 @@ Version 1.1 is in production (tag `v1.1.0`, December 11, 2026). Prod holds 24,03
 
 ![Architecture](docs/img/architecture.png)
 
+## What it looks like in prod
+
+The report page Demand and weather, on the Direct Lake model over `wh_gold` (Dec 8, 2026):
+
+![Demand and weather in prod](docs/img/report-demand-weather.png)
+
+The Real-Time Dashboard `rtd_citibike_live` on the Eventhouse, refreshed every minute (Dec 8, 2026):
+
+![Real-Time Dashboard in prod](docs/img/realtime-dashboard.png)
+
 How the items connect in the prod workspace, from Fabric's own lineage view (`wh_gold` and `sm_citibike` carry the Promoted badge): [lineage-prod.png](docs/img/lineage-prod.png).
 
 ## What it is made of
