@@ -2,7 +2,8 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
   "metadata": {
     "type": "Notebook",
-    "displayName": "nb_ops_table_maintenance"
+    "displayName": "nb_ops_table_maintenance",
+    "description": "Table maintenance for bronze and silver Delta tables: layout properties, OPTIMIZE, VACUUM after 7 days."
   },
   "config": {
     "version": "2.0",

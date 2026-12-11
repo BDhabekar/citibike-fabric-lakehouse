@@ -3,7 +3,7 @@
   "metadata": {
     "type": "Notebook",
     "displayName": "nb_post_deploy",
-    "description": "Post-deployment file set-up: lh_bronze folders and the seed-file check (T078)."
+    "description": "Post-deployment set-up of a stage: lh_bronze folders and the seed-file check."
   },
   "config": {
     "version": "2.0",

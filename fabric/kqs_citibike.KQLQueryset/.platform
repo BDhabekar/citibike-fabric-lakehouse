@@ -3,7 +3,7 @@
   "metadata": {
     "type": "KQLQueryset",
     "displayName": "kqs_citibike",
-    "description": "kqs_citibike"
+    "description": "KQL queryset over live station status: empty now, city-wide bikes, stale stations, top empty today, polls per minute."
   },
   "config": {
     "version": "2.0",

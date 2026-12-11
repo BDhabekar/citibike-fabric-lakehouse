@@ -2,7 +2,8 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
   "metadata": {
     "type": "Notebook",
-    "displayName": "nb_silver_station_status_hourly"
+    "displayName": "nb_silver_station_status_hourly",
+    "description": "Turns live station status (Eventhouse shortcut) into one silver row per station per UTC hour: averages and empty, full minutes."
   },
   "config": {
     "version": "2.0",

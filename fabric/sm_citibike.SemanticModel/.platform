@@ -2,7 +2,8 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
   "metadata": {
     "type": "SemanticModel",
-    "displayName": "sm_citibike"
+    "displayName": "sm_citibike",
+    "description": "Semantic model, Direct Lake on wh_gold: trips, weather, stations, station hours and pipeline runs, with their measures."
   },
   "config": {
     "version": "2.0",

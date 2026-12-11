@@ -76,7 +76,7 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 - **Sprint:** 6
 - **Depends on:** T071
 - **DP-700:** 1.3
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/architecture.md §4
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**

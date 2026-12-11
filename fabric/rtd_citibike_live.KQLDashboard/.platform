@@ -3,7 +3,7 @@
   "metadata": {
     "type": "KQLDashboard",
     "displayName": "rtd_citibike_live",
-    "description": "rtd_citibike_live"
+    "description": "Real-Time Dashboard on live station status: empty stations now, city-wide bikes, top empty today, ingestion health."
   },
   "config": {
     "version": "2.0",
