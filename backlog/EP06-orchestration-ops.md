@@ -121,12 +121,12 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 #### T068 · Monitoring hub, Spark monitoring and capacity use of a daily run
 - **Story:** US024
 - **ADO:** #120
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 6
 - **Depends on:** T064
 - **DP-700:** 3.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/cost-and-capacity.md §5
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -135,8 +135,8 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 3. Capacity Metrics app: find the CU used by that run (by item).
 4. Claude writes the numbers into the explained notes as "what a daily run costs in capacity on the trial, and what that would mean on an F2".
 **Acceptance**
-- [ ] Durations, slowest Spark stage and CU per item in the Result line.
-**Result:** —
+- [x] Durations, slowest Spark stage and CU per item in the Result line.
+**Result:** Fri Dec 11, 2026: prod pl_daily 11:30 IST, 8 min 55 s, 31 activities green; notebooks nb_silver_station 1 min 36 s, nb_silver_weather 1 min 20 s, nb_bronze_json 1 min 07 s, nb_silver_region 1 min 05 s; copies 54 s and 44 s in parallel; sp_run_start 23 s. Slowest Spark stage: nb_silver_station_scd2 job 49 stage 64, 4.0 s, 200 tasks for 707 B of shuffle (default shuffle partitions). CU per item kind (TimePoint Detail 13:58:30 IST): warehouse and SQL endpoint 2,024.64, pipelines 1,177.32 (20.16 per activity run), notebooks 1,008.90 (scd2 305.50, weather 284.96, bronze_json 225.98, region 192.46), lakehouses 321.59; run total 4,532.45 CU-s = 1.31% of an F4 day, 2.62% of an F2 day.
 
 #### T069 · Error drills: break it on purpose, find it, fix it
 - **Story:** US024
