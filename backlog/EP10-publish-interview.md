@@ -53,16 +53,16 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 - **Sprint:** 5
 - **Depends on:** T084, T085
 - **DP-700:** —
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/risks.md R9
 **Do**
 1. Claude scans the whole repo and its history for secrets, tokens, the alert address (unless R9 decided it may be public), workspace or tenant ids worth hiding, and personal details; reports findings before anything changes.
 2. Claude adds the MIT `LICENSE` (as in the Olist repo).
 3. Bharat: Settings → Change visibility → Public; About box (description and topics Claude supplies); pin the repo on his profile next to `olist-azure-lakehouse`.
 **Acceptance**
-- [ ] The scan found nothing that should stay private (or it was removed first).
+- [x] The scan found nothing that should stay private (or it was removed first).
 - [ ] Repo public, licensed, pinned.
-**Result:** —
+**Result:** Fri Dec 11, 2026: repo public since Oct 24 (history redacted then). Scan of every commit on every branch (2.4 MB of patches): only the GitHub noreply and Claude commit addresses, no personal or tenant address, no onmicrosoft domain, no token, key or SAS; ids are Fabric logical ids (ADR-030). R9 closed. MIT `LICENSE` added. Left: About box and pin (Bharat).
 
 ### US030 · Ready to talk about it
 As a candidate, I want to explain the project fluently and answer its likely questions, so that the interview is a conversation about work I did.
@@ -76,14 +76,14 @@ As a candidate, I want to explain the project fluently and answer its likely que
 - **Sprint:** 5
 - **Depends on:** T084
 - **DP-700:** —
-- **Status:** todo
+- **Status:** done
 - **Read first:** D:\GitRepositories\interview-prep\interview-bank-plan.md
 **Do**
 1. Add 25 `Q-###` blocks to `interview-bank.md` in `D:\GitRepositories\interview-prep`, each answered from this project's own decisions and numbers (lakehouse vs warehouse, Direct Lake and fallback, SCD2 with deletes, idempotency, streaming design, CI/CD path, security, cost, troubleshooting).
 2. Rebuild the Career HQ Interview tab as the bank plan says.
 **Acceptance**
-- [ ] 25 new blocks, each tied to a decision or a number in this repo.
-**Result:** —
+- [x] 25 new blocks, each tied to a decision or a number in this repo.
+**Result:** Mon Dec 7, 2026: Q-095 to Q-119 (25 blocks) in interview-prep's interview-bank.md (efee332) and the Career HQ Interview tab (career-hq c713247, data/interview.json); each tied to an ADR or a Result number. Written before v1.1.0, so the trip count in them is the Jul-Sep 15,218,766.
 
 #### T088 · Ten-minute walkthrough, out loud
 - **Story:** US030

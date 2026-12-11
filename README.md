@@ -118,4 +118,4 @@ Planned as an agile backlog mirrored to Azure Boards; a task is done when its ac
 
 ## Data and licence
 
-Trip data from Citi Bike under the [NYCBS Data Use Policy](https://www.citibikenyc.com/data-sharing-policy); live station data from Citi Bike's public GBFS feed; weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Icons in the architecture picture: [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT). Code: MIT licence.
+Trip data from Citi Bike under the [NYCBS Data Use Policy](https://www.citibikenyc.com/data-sharing-policy); live station data from Citi Bike's public GBFS feed; weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0). Icons in the architecture picture: [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT). Code: [MIT licence](LICENSE).

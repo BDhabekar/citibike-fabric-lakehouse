@@ -12,7 +12,7 @@ Each risk is retired by a named task before any other task depends on it, and ea
 | R6 | Warehouse cross-database query to `lh_silver`, the Stored procedure activity, or the variable library in pipelines and notebooks does not work as documented | T018 | Cross-database: Script activity against the warehouse reading the silver SQL endpoint. Variable library: pipeline parameters with defaults plus deployment rules | closed (T019): all three work in dev, fallbacks not taken; the test and prod value sets are not yet tried |
 | R7 | The tenant blocks the trial or a needed setting | T003 | Bharat is Global Administrator; the setting is switched on in the Admin portal | open |
 | R8 | The trial ends before the project, the publish or the exam | T004 sets the dates; sprints end 7 days before trial end | Publish from Git and screenshots; a short paid F2 session only by written decision (`docs/cost-and-capacity.md` §3–4) | open |
-| R9 | An email address or other personal detail ends up in the public repo through item definitions in Git | T014, T086 | Use an address Bharat is happy to publish, or keep that value out of Git; T086 scans the repo before it goes public | open |
+| R9 | An email address or other personal detail ends up in the public repo through item definitions in Git | T014, T086 | Use an address Bharat is happy to publish, or keep that value out of Git; T086 scans the repo before it goes public | closed (T086, Dec 11, 2026): a scan of every commit on every branch found no personal email address, no tenant domain, no token, key or SAS; the ids in item definitions are the logical ids ADR-030 accepts |
 | R10 | Fabric screens change during the build | every task | Small UI differences are noted in the Result line; anything that changes the design goes through change control | standing |
 | R11 | Lyft adds or changes GBFS fields | design | Bronze keeps raw text; silver parses with an explicit schema and ignores extras | designed out |
 | R12 | Daylight saving ends on Sun Nov 1, 2026, during streaming | design | Everything stored in UTC (ADR-009); the unit tests in T042 and T053 cover that day | designed out |
@@ -35,7 +35,7 @@ The HTTP source called `station_status.json` and keeps calling it. The result be
 
 R2: an Activator email to the tenant admin user, whose Entra contact Email is set to a plus form of the Gmail address, reached the Gmail inbox twice (a test alert and a live firing). The external Gmail address could not be picked as a recipient. Full account in ADR-016. T019 (Nov 3, 2026) closed R2 on route 2 of the order decided in advance.
 
-R9: option C, decided by Bharat. An alert rule is built by hand in a workspace without a Git link, never in dev; the repo holds a runbook with a placeholder recipient. R9 stays `open` until T086 scans the repo.
+R9: option C, decided by Bharat. An alert rule is built by hand in a workspace without a Git link, never in dev; the repo holds a runbook with a placeholder recipient. R9 stays `open` until T086 scans the repo. *Closed Dec 11, 2026 by that scan.*
 
 ## R3 spike result (T015, Oct 30, 2026): met, and resolved by a different fallback
 
