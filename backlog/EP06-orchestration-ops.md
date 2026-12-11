@@ -121,12 +121,12 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 #### T068 · Monitoring hub, Spark monitoring and capacity use of a daily run
 - **Story:** US024
 - **ADO:** #120
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 45 min
 - **Sprint:** 6
 - **Depends on:** T064
 - **DP-700:** 3.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/cost-and-capacity.md §5
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -135,8 +135,8 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 3. Capacity Metrics app: find the CU used by that run (by item).
 4. Claude writes the numbers into the explained notes as "what a daily run costs in capacity on the trial, and what that would mean on an F2".
 **Acceptance**
-- [ ] Durations, slowest Spark stage and CU per item in the Result line.
-**Result:** —
+- [x] Durations, slowest Spark stage and CU per item in the Result line.
+**Result:** Fri Dec 11, 2026: prod pl_daily 11:30 IST, 8 min 55 s, 31 activities green; notebooks nb_silver_station 1 min 36 s, nb_silver_weather 1 min 20 s, nb_bronze_json 1 min 07 s, nb_silver_region 1 min 05 s; copies 54 s and 44 s in parallel; sp_run_start 23 s. Slowest Spark stage: nb_silver_station_scd2 job 49 stage 64, 4.0 s, 200 tasks for 707 B of shuffle (default shuffle partitions). CU per item kind (TimePoint Detail 13:58:30 IST): warehouse and SQL endpoint 2,024.64, pipelines 1,177.32 (20.16 per activity run), notebooks 1,008.90 (scd2 305.50, weather 284.96, bronze_json 225.98, region 192.46), lakehouses 321.59; run total 4,532.45 CU-s = 1.31% of an F4 day, 2.62% of an F2 day.
 
 #### T069 · Error drills: break it on purpose, find it, fix it
 - **Story:** US024
@@ -160,12 +160,12 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 #### T070 · Optimisation pass with before and after numbers
 - **Story:** US024
 - **ADO:** #122
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 6
 - **Depends on:** T068
 - **DP-700:** 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -173,5 +173,5 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 2. Claude lays out options (broadcast join for small dimensions, partition count, caching a reused DataFrame; for the pipeline, parallelism and batch counts) and recommends one each.
 3. Apply, re-run, compare.
 **Acceptance**
-- [ ] Before/after durations in the Result line; reasons in the explained notes.
-**Result:** —
+- [x] Before/after durations in the Result line; reasons in the explained notes.
+**Result:** Fri Dec 11, 2026: dev pl_daily before 12 min 56 s (15:15 IST; nb_silver_status_hourly refused once with HTTP 430 and retried after 60 s), after 10 min 27 s (16:14 IST, no 430 this time). Pipeline step: high concurrency for pipelines with session tag citibike_silver made the run fail in 5 min 31 s (the bronze notebooks' shared session held the F4's only Spark slot, nb_silver_weather refused twice), reverted the same afternoon. Notebook step: shuffle partitions 8 in nb_silver_station_scd2; activity 1 min 36 s to 1 min 05 s (most of that is session-start variance), Spark: the 4.0 s stage of 200 tasks is gone, longest job 1.47 s.

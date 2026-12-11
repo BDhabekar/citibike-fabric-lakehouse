@@ -3,7 +3,7 @@
   "metadata": {
     "type": "DataPipeline",
     "displayName": "pl_daily",
-    "description": "Daily run: weather branch (pass B). Stages ingest, bronze, silver, gold, checks."
+    "description": "Daily run (11:30 IST in prod): ingest, bronze, silver, gold, data-quality checks; mails on failure."
   },
   "config": {
     "version": "2.0",

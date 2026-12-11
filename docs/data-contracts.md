@@ -264,6 +264,8 @@ Decided and built in T021 (Nov 3, 2026), where the list above is silent: each pr
 - `rpt.v_station_rush_empty` (*version 1.1, T060*): one row per station: weekday rush-hour minutes empty over the last 14 days of data, rank within region.
 - `rpt.v_pipeline_health` (pass B, T061): one row per run: duration, status, rows, failed checks.
 
+Reviewed in T063 (Dec 11, 2026), no change: in dev the three views run in 0.14 to 0.34 s warm (`fact.trip` 3.86 million rows). Result set caching cannot serve them (row-level security on both facts, `RANK() OVER`, `ctl.run_log` under the 100,000-row minimum); statistics are automatic; data clustering helps only filtered queries. The change to test first if date-filtered report queries slow down in prod is `CLUSTER BY (trip_date_key)` on `fact.trip`.
+
 ### Schema `dq`
 - `dq.usp_run_checks @run_id, @scope[, @from_utc, @to_utc]`: runs the gold checks (row reconciliation with silver per month, key uniqueness, orphan keys, unknown-member share), writes `ctl.dq_result`, raises an error when an error-severity check fails. The `daily` scope starts in pass B with the weather checks (T062); the `monthly` scope and the station checks are added in pass C (T065); the station-hour checks in version 1.1 (T060). The optional window (T090, ADR-036) is the one the run loaded; the weather reconciliation fails when that window holds no silver hour while silver has rows.
 

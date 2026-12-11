@@ -1,0 +1,184 @@
+table station_hour
+	lineageTag: 3a9db8c2-a8d3-4f49-9e3f-c0388e270886
+	sourceLineageTag: [fact].[station_hour]
+
+	/// Weekday rush-hour minutes with no bike (07:00-10:00 and 16:00-19:00 NY time, the live alert's definition). Row-level security on fact.station_hour (T060) applies.
+	measure 'Rush minutes empty' = CALCULATE(SUM(station_hour[minutes_empty]), station_hour[is_weekday] = TRUE(), station_hour[hour_of_day_local] IN {7, 8, 9, 16, 17, 18})
+		formatString: #,0
+
+	/// Share of observed weekday rush-hour minutes with no bike.
+	measure 'Rush share empty' = DIVIDE([Rush minutes empty], CALCULATE(SUM(station_hour[samples]), station_hour[is_weekday] = TRUE(), station_hour[hour_of_day_local] IN {7, 8, 9, 16, 17, 18}))
+		formatString: 0.0%
+
+	/// GBFS station id.
+	column station_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(64)
+		lineageTag: 41459a8e-85a6-4e2a-8eef-e3d682147e69
+		sourceLineageTag: station_id
+		summarizeBy: none
+		sourceColumn: station_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column station_version_key
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: bigint
+		lineageTag: 8e93cacf-7f4f-4b1d-84b3-0b0cad1b9cb5
+		sourceLineageTag: station_version_key
+		summarizeBy: none
+		sourceColumn: station_version_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column region_id
+		dataType: string
+		isHidden
+		sourceProviderType: varchar(20)
+		lineageTag: b788c866-4118-405a-ae61-33d32097cfc6
+		sourceLineageTag: region_id
+		summarizeBy: none
+		sourceColumn: region_id
+
+		annotation SummarizationSetBy = Automatic
+
+	/// UTC hour of the readings.
+	column hour_utc
+		dataType: dateTime
+		formatString: yyyy-mm-dd hh:nn
+		sourceProviderType: datetime2
+		lineageTag: 7b898290-191c-4e1e-9767-06aca3754963
+		sourceLineageTag: hour_utc
+		summarizeBy: none
+		sourceColumn: hour_utc
+
+		annotation SummarizationSetBy = Automatic
+
+	column date_key_local
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 1fe977f8-c77d-4d1e-9b4c-611454c04e0b
+		sourceLineageTag: date_key_local
+		summarizeBy: none
+		sourceColumn: date_key_local
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Hour of day, NY time (0 to 23).
+	column hour_of_day_local
+		dataType: int64
+		formatString: 0
+		sourceProviderType: smallint
+		lineageTag: c0c9c059-5627-42e4-9b91-87170e59aab2
+		sourceLineageTag: hour_of_day_local
+		summarizeBy: none
+		sourceColumn: hour_of_day_local
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Monday to Friday, NY date.
+	column is_weekday
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		sourceProviderType: bit
+		lineageTag: 837623f0-cce7-415f-b296-0c6fcce42b1c
+		sourceLineageTag: is_weekday
+		summarizeBy: none
+		sourceColumn: is_weekday
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Distinct minutes with a reading in the hour.
+	column samples
+		dataType: int64
+		formatString: #,0
+		sourceProviderType: int
+		lineageTag: a3279474-81ee-4997-acea-22eb69cf91b9
+		sourceLineageTag: samples
+		summarizeBy: none
+		sourceColumn: samples
+
+		annotation SummarizationSetBy = Automatic
+
+	column avg_bikes_available
+		dataType: decimal
+		formatString: 0.00
+		sourceProviderType: decimal(9, 2)
+		lineageTag: 9b7702a4-9049-4e9c-be33-45f079272a73
+		sourceLineageTag: avg_bikes_available
+		summarizeBy: none
+		sourceColumn: avg_bikes_available
+
+		annotation SummarizationSetBy = Automatic
+
+	column min_bikes_available
+		dataType: int64
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 82c266c4-40e6-49c9-abc4-c96d0c9d0982
+		sourceLineageTag: min_bikes_available
+		summarizeBy: none
+		sourceColumn: min_bikes_available
+
+		annotation SummarizationSetBy = Automatic
+
+	column avg_docks_available
+		dataType: decimal
+		formatString: 0.00
+		sourceProviderType: decimal(9, 2)
+		lineageTag: 157fea69-88fb-40f2-8e98-69edd2875840
+		sourceLineageTag: avg_docks_available
+		summarizeBy: none
+		sourceColumn: avg_docks_available
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Minutes with no bike while the station was renting.
+	column minutes_empty
+		dataType: int64
+		formatString: #,0
+		sourceProviderType: int
+		lineageTag: 66dcab18-6144-4003-a035-85f7a4b8dcd1
+		sourceLineageTag: minutes_empty
+		summarizeBy: none
+		sourceColumn: minutes_empty
+
+		annotation SummarizationSetBy = Automatic
+
+	/// Minutes with no free dock while the station was returning.
+	column minutes_full
+		dataType: int64
+		formatString: #,0
+		sourceProviderType: int
+		lineageTag: 9c5e0ce6-2953-4523-82bf-9ec2bca33c3f
+		sourceLineageTag: minutes_full
+		summarizeBy: none
+		sourceColumn: minutes_full
+
+		annotation SummarizationSetBy = Automatic
+
+	column minutes_not_renting
+		dataType: int64
+		formatString: #,0
+		sourceProviderType: int
+		lineageTag: 940fe4fb-e726-4f3c-aec0-6afad9bcb799
+		sourceLineageTag: minutes_not_renting
+		summarizeBy: none
+		sourceColumn: minutes_not_renting
+
+		annotation SummarizationSetBy = Automatic
+
+	partition station_hour = entity
+		mode: directLake
+		source
+			entityName: station_hour
+			schemaName: fact
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+

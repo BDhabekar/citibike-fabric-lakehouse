@@ -55,7 +55,7 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 - **Sprint:** 6
 - **Depends on:** T008, T054
 - **DP-700:** 1.4, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-006
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built, `pl_post_deploy` gains the `df_weather_codes` refresh (it was a step of T078) and `dim.weather_code` joins `sm_citibike`.
 **Do**
@@ -64,8 +64,8 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 3. Destination: `wh_gold`, table `dim.weather_code`, update method **Replace**.
 4. Publish; refresh; refresh again.
 **Acceptance**
-- [ ] `dim.weather_code` has the seed's row count, once, after two refreshes.
-**Result:** —
+- [x] `dim.weather_code` has the seed's row count, once, after two refreshes.
+**Result:** Wed Dec 9, 2026: df_weather_codes (Dataflow Gen2 CI/CD, relative lakehouse and warehouse references, no ids in Git) reads lh_bronze Files/seed/wmo_weather_codes.csv and replaces dim.weather_code; two refreshes (05:51 and 05:54 UTC) both Completed, 28 rows and 28 distinct codes after each. pl_post_deploy now refreshes it after sp_dim_date (activity df_weather_codes, retry 2, failure path set_v_error_weather_codes into sp_run_end_failed), added in the pipeline editor and wired in its Edit JSON code view on the live definition, so the warehouse references kept their live ids (workspace commit 0f020f5; the earlier item-API write had broken them). Dev run at 18:57 IST Succeeded and the dataflow refreshed at 18:59 IST. Still open: the commit of sm_citibike's weather_code table (refused at 17:49 IST, capacity in interactive rejection).
 
 #### T057 · `gold.usp_load_dim_region` and `gold.usp_load_dim_station`
 - **Story:** US021
@@ -132,15 +132,15 @@ As an analyst, I want trips and station-hours in a star schema with conformed di
 - **Sprint:** 6
 - **Depends on:** T052, T057
 - **DP-700:** 2.1
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5 (fact.station_hour)
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built it carries everything that hangs on `fact.station_hour`: `sp_fact_station_hour` in stage 4 of `pl_daily`, `rpt.v_station_rush_empty` in its own file under `sql/gold/`, the station-hour checks in `dq.usp_run_checks`, `fact.station_hour` in the policy `sec.rls_region`, the table and the two rush-hour measures in `sm_citibike`, and the report page **Empty at rush hour**. That release is tagged `v1.1.0`.
 **Do**
 1. Delete the window; insert from `lh_silver.dbo.station_status_hourly` joined to `dim.station` by `station_id` as of `hour_utc`; `region_id`, `is_weekday` from `dim.date`.
 2. Load everything so far; reload the last day.
 **Acceptance**
-- [ ] Row count equals silver for the window; key unique; reload leaves the same count.
-**Result:** —
+- [x] Row count equals silver for the window; key unique; reload leaves the same count.
+**Result:** Wed Dec 9, 2026: gold.usp_load_fact_station_hour (delete and insert the window, silver read through sp_executesql, station version as of the hour, unknown stations to -1) in pl_daily stage 4; rpt.v_station_rush_empty; four dq rules; RLS predicate and grants on fact.station_hour; report page Empty at rush hour. fact.station_hour = silver for the window: 7,560 rows and keys after run 1, 10,080 after run 2, 0 unknown stations, all four station_hour rules passed in both runs; the reload by run 2 gave the same per-hour counts. The rush view is empty until the feed covers a weekday rush hour (data so far 00:00-04:00 NY time). Model table and measures uploaded to dev; their workspace commit is pending (capacity throttled).
 
 #### T061 · Reporting views in `rpt`
 - **Story:** US021
@@ -187,12 +187,12 @@ As an analyst, I want gold to reconcile with silver and to answer quickly, so th
 #### T063 · Warehouse performance review
 - **Story:** US022
 - **ADO:** #110
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 6
 - **Depends on:** T061
 - **DP-700:** 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -200,5 +200,5 @@ As an analyst, I want gold to reconcile with silver and to answer quickly, so th
 2. Claude explains statistics, result-set caching and data clustering options that exist at the time (checked on Microsoft's pages), recommends at most one change, and Bharat applies it.
 3. Re-run and compare.
 **Acceptance**
-- [ ] Before/after times in the Result line; the reason for the change (or for no change) in the explained notes.
-**Result:** —
+- [x] Before/after times in the Result line; the reason for the change (or for no change) in the explained notes.
+**Result:** Fri Dec 11, 2026: dev wh_gold (fact.trip 3,859,605 rows) warm times: v_trip_daily_weather 0.336 s, v_station_rush_empty 0.189 s (0 rows, no weekday rush hour in the data yet), v_pipeline_health 0.141 s, all three 0.534 s. No change made: statistics are automatic, result set caching (on by default) cannot apply (RLS on fact.trip and fact.station_hour, RANK() OVER, ctl.run_log under 100,000 rows), data clustering helps only filtered queries. Candidate if prod slicer queries slow: CLUSTER BY (trip_date_key) on fact.trip. Query insights in dev had no rows after Dec 9 13:32 UTC, so the editor's timings were used.

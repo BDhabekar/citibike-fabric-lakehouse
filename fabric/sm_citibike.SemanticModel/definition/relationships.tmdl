@@ -18,3 +18,20 @@ relationship 79442216-a40d-4edd-906f-74503fcc84fb
 relationship 5dc96220-bdc0-40f3-90fe-a46f5ffa6127
 	fromColumn: trip.start_region_id
 	toColumn: region.region_id
+
+relationship a923004e-e269-41c5-9b86-49a1d64101f4
+	fromColumn: station_hour.date_key_local
+	toColumn: date.date_key
+
+relationship a5ecf481-3102-43f7-bbb8-4f77bd5e0358
+	fromColumn: station_hour.station_version_key
+	toColumn: station.station_version_key
+
+relationship f44f55e1-0b63-4372-9eee-7b6a4ab107cb
+	fromColumn: station_hour.region_id
+	toColumn: region.region_id
+
+relationship f53c4527-577b-4d61-88f7-3c85670a25ad
+	fromColumn: weather_hour.weather_code
+	toColumn: weather_code.weather_code
+

@@ -59,6 +59,11 @@ from datetime import timezone
 
 from pyspark.sql import functions as F
 
+# T070: one snapshot is a few thousand rows, and the actions DataFrame is cached, so adaptive query
+# execution does not shrink its shuffles: the default 200 partitions gave a 4 s stage of 200 tasks for
+# 707 bytes (prod run of Dec 11, 2026). Eight partitions match one executor's cores.
+spark.conf.set("spark.sql.shuffle.partitions", "8")
+
 NOTEBOOK = "nb_silver_station_scd2"
 TABLE = "station_scd2"
 CONTRACT_COLUMNS = [*STATION_SCD2_COLUMNS, "_updated_ts"]

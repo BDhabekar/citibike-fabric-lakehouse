@@ -2,7 +2,8 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
   "metadata": {
     "type": "Notebook",
-    "displayName": "nb_lib_common"
+    "displayName": "nb_lib_common",
+    "description": "Shared library for the notebooks: OneLake table paths, lineage columns, data-quality rules and quarantine, SCD2 logic, REST helpers."
   },
   "config": {
     "version": "2.0",

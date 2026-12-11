@@ -3,7 +3,7 @@
   "metadata": {
     "type": "Environment",
     "displayName": "env_citibike",
-    "description": "Environment"
+    "description": "Spark environment shared by the notebooks: runtime and Spark settings."
   },
   "config": {
     "version": "2.0",

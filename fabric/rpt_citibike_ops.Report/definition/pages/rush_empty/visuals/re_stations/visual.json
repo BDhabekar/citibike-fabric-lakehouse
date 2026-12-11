@@ -1,0 +1,122 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
+  "name": "re_stations",
+  "position": {
+    "x": 20,
+    "y": 175,
+    "z": 4000,
+    "height": 495,
+    "width": 760,
+    "tabOrder": 4000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "station"
+                    }
+                  },
+                  "Property": "station_name"
+                }
+              },
+              "queryRef": "station.station_name",
+              "nativeQueryRef": "station_name",
+              "displayName": "Station"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "region"
+                    }
+                  },
+                  "Property": "region_name"
+                }
+              },
+              "queryRef": "region.region_name",
+              "nativeQueryRef": "region_name",
+              "displayName": "Region"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "station_hour"
+                    }
+                  },
+                  "Property": "Rush minutes empty"
+                }
+              },
+              "queryRef": "station_hour.Rush minutes empty",
+              "nativeQueryRef": "Rush minutes empty"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "station_hour"
+                    }
+                  },
+                  "Property": "Rush share empty"
+                }
+              },
+              "queryRef": "station_hour.Rush share empty",
+              "nativeQueryRef": "Rush share empty"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Measure": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "station_hour"
+                  }
+                },
+                "Property": "Rush minutes empty"
+              }
+            },
+            "direction": "Descending"
+          }
+        ],
+        "isDefaultSort": true
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Stations by weekday rush-hour minutes with no bike'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

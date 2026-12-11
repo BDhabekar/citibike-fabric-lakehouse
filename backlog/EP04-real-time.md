@@ -152,7 +152,7 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 - **Sprint:** 6
 - **Depends on:** T046
 - **DP-700:** 2.2, 2.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/decisions.md ADR-019
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built, the same two steps are repeated by hand in prod (they were a line of T079).
 **Do**
@@ -160,8 +160,8 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 2. `lh_silver` → Tables → New shortcut → Microsoft OneLake → `kqldb_citibike` → `station_status`, name `kql_station_status`.
 3. From a notebook: count rows and max `ingest_time` through the shortcut; compare with KQL.
 **Acceptance**
-- [ ] The shortcut is readable from Spark; the lag against KQL is written in the Result line.
-**Result:** —
+- [x] The shortcut is readable from Spark; the lag against KQL is written in the Result line.
+**Result:** Wed Dec 9, 2026: OneLake availability on KQL station_status (TargetLatencyInMinutes 60, no backfill) and shortcut kql_station_status in lh_silver, readable from Spark. Lag at 11:15 IST: OneLake max ingest 05:43:06 UTC vs KQL 05:45:10, about 2 min and 5,040 rows behind.
 
 #### T052 · `nb_silver_station_status_hourly`
 - **Story:** US020
@@ -171,7 +171,7 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 - **Sprint:** 6
 - **Depends on:** T032, T051
 - **DP-700:** 2.1, 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3 (station_status_hourly), docs/decisions.md ADR-009
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left. When it is built, `nb_silver_status_hourly` joins stage 3 of `pl_daily`.
 **Do**
@@ -181,9 +181,9 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 4. Exit payload with `watermark`.
 5. Run twice: the second run rewrites only the overlap hours with the same values.
 **Acceptance**
-- [ ] Table matches the contract; key unique; `minutes_empty <= samples` everywhere.
-- [ ] `hour_local` is right on both sides of a clock change (streaming starts after Nov 1, 2026, so this is proved by the unit test in T053).
-**Result:** —
+- [x] Table matches the contract; key unique; `minutes_empty <= samples` everywhere.
+- [x] `hour_local` is right on both sides of a clock change (streaming starts after Nov 1, 2026, so this is proved by the unit test in T053).
+**Result:** Wed Dec 9, 2026: nb_silver_station_status_hourly writes lh_silver.station_status_hourly from the kql_station_status shortcut (complete UTC hours, 2-hour overlap, latest poll per station-minute, MERGE on station_id + hour_utc updating only changed rows, SQL endpoint refreshed). pl_daily stage 3 runs it (56 to 66 activities with T060). Dev run 1: 7,560 rows (2,520 stations x 05:00-07:00 UTC), 7,560 distinct keys, 0 rows with minutes_empty or minutes_full above samples. Run 2: 10,080 rows, the new hour 08:00 only (2,520 rows written), the three earlier hours unchanged. hour_local across the Nov 1 clock change is proved by T053's test.
 
 #### T053 · Tests for the hourly aggregation
 - **Story:** US020
@@ -193,12 +193,12 @@ As an analyst, I want hourly availability per station kept in the lakehouse, so 
 - **Sprint:** 6
 - **Depends on:** T052
 - **DP-700:** 2.2
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3 (station_status_hourly)
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
 1. Move the aggregation into `nb_lib_common.aggregate_station_hour(df)` if not already (protocol §9).
 2. `tests/test_station_hour.py`: two polls in one minute count once; empty only while renting; full only while returning; late event inside the overlap updates the hour; on a made-up Sun Nov 1, 2026 the local day has 25 distinct UTC hours.
 **Acceptance**
-- [ ] Five tests pass.
-**Result:** —
+- [x] Five tests pass.
+**Result:** Wed Dec 9, 2026: tests/test_station_hour.py, 12 tests: the five card cases plus latest poll per station-minute, hour_local through the Nov 1 fall-back day (25 UTC hours on the local day), key counts. Full suite 402 pass.

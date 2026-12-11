@@ -18,4 +18,6 @@ ref table weather_hour
 ref table trip
 ref table station
 ref table region
+ref table station_hour
+ref table weather_code
 

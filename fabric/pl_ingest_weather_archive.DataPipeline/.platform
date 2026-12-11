@@ -2,7 +2,8 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
   "metadata": {
     "type": "DataPipeline",
-    "displayName": "pl_ingest_weather_archive"
+    "displayName": "pl_ingest_weather_archive",
+    "description": "Open-Meteo hourly archive for Central Park into lh_bronze Files, for the window after the ctl watermark."
   },
   "config": {
     "version": "2.0",

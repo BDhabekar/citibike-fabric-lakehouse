@@ -3,7 +3,7 @@
   "metadata": {
     "type": "Notebook",
     "displayName": "nb_bronze_load_trips",
-    "description": "T030: one month of trip CSVs into bronze_trips (replaceWhere trip_month)"
+    "description": "Loads one month of trip CSVs into bronze_trips as text: header checked by name, replaceWhere on trip_month."
   },
   "config": {
     "version": "2.0",

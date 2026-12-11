@@ -265,7 +265,7 @@ As an operator, I want partitioning, file sizes and old versions managed, so tha
 - **Sprint:** 6
 - **Depends on:** T041
 - **DP-700:** 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §2–3 (partitions); docs/decisions.md ADR-024
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -274,6 +274,6 @@ As an operator, I want partitioning, file sizes and old versions managed, so tha
 3. `nb_ops_table_maintenance`: for each bronze and silver table, `OPTIMIZE` (with Z-order where chosen) and `VACUUM` with 7-day retention; exit payload with files before/after.
 4. Run once; note the file counts.
 **Acceptance**
-- [ ] Settings and reasons written in the Result line and ADR log (Claude adds the next free ADR number; ADR-022 to ADR-024 are taken).
-- [ ] The notebook runs green; file counts before/after recorded.
-**Result:** —
+- [x] Settings and reasons written in the Result line and ADR log (Claude adds the next free ADR number; ADR-022 to ADR-024 are taken).
+- [x] The notebook runs green; file counts before/after recorded.
+**Result:** Wed Dec 9, 2026 (ADR-040): retention 7 days on every table; V-Order on silver; optimizeWrite on weather_hourly, station_scd2, station_status_hourly and region; nb_ops_table_maintenance runs OPTIMIZE then VACUUM 168 h (refuses less). Files before/after: bronze_weather 14/14, bronze_gbfs 10/10, bronze_trips 3/3, weather_hourly 2/2, region 1/1, station_scd2 7/7, trips 4/3, quarantine_trips 990/1; green.

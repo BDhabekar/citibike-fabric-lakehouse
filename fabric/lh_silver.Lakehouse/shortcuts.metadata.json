@@ -1,1 +1,15 @@
-[]
+[
+  {
+    "name": "kql_station_status",
+    "path": "/Tables",
+    "target": {
+      "type": "OneLake",
+      "oneLake": {
+        "path": "Tables/station_status",
+        "itemId": "94d5f424-d3be-956c-461c-620d3937c388",
+        "workspaceId": "00000000-0000-0000-0000-000000000000",
+        "artifactType": "KustoDatabase"
+      }
+    }
+  }
+]

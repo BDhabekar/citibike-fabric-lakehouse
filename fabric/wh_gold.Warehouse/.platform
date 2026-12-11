@@ -3,7 +3,7 @@
   "metadata": {
     "type": "Warehouse",
     "displayName": "wh_gold",
-    "description": ""
+    "description": "Gold warehouse: star schema (dim, fact), report views (rpt), control (ctl), data-quality (dq) and security (sec) objects."
   },
   "config": {
     "version": "2.0",

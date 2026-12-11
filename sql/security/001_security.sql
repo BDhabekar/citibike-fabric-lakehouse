@@ -2,7 +2,7 @@
 -- Task T072. Target: the warehouse wh_gold, in every stage (dev, test, prod).
 --
 -- The access model of ADR-013 in T-SQL: a database role for regional analysts, what that role may
--- read, row-level security by region on fact.trip, a mask on ride_id and a column DENY on the exact
+-- read, row-level security by region on fact.trip and (version 1.1, T060) fact.station_hour, a mask on ride_id and a column DENY on the exact
 -- trip times. Who is in the role, and for which region, is set per stage with
 -- sec.usp_enrol_region_analyst (sql/security/002_sec_procedures.sql), never in this file, because
 -- the repo is public and user names differ per stage.
@@ -51,6 +51,14 @@ GRANT SELECT ON OBJECT::fact.trip
      is_round_trip, has_end_station, trip_month)
     TO region_analyst;
 DENY SELECT ON OBJECT::fact.trip (started_at_utc, ended_at_utc) TO region_analyst;
+-- fact.station_hour (T060, version 1.1): hourly counts, nothing that follows a person, so the whole
+-- row but the load run id. Rows are filtered by region like trips.
+IF OBJECT_ID(N'fact.station_hour') IS NOT NULL
+    GRANT SELECT ON OBJECT::fact.station_hour
+        (station_id, station_version_key, region_id, hour_utc, date_key_local, hour_of_day_local,
+         is_weekday, samples, avg_bikes_available, min_bikes_available, avg_docks_available,
+         minutes_empty, minutes_full, minutes_not_renting)
+        TO region_analyst;
 
 -- Mask ride_id (default() shows 'xxxx' for text).
 IF NOT EXISTS (SELECT 1 FROM sys.masked_columns WHERE object_id = OBJECT_ID(N'fact.trip') AND name = N'ride_id')
@@ -73,7 +81,8 @@ RETURN
 GO
 
 CREATE SECURITY POLICY sec.rls_region
-    ADD FILTER PREDICATE sec.fn_region_predicate(start_region_id) ON fact.trip
+    ADD FILTER PREDICATE sec.fn_region_predicate(start_region_id) ON fact.trip,
+    ADD FILTER PREDICATE sec.fn_region_predicate(region_id) ON fact.station_hour
     WITH (STATE = ON);
 GO
 

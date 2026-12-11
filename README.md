@@ -9,6 +9,8 @@ Version 1.0 is in production (tag `v1.0.0`, December 2026). Prod holds 15,218,76
 
 ![Architecture](docs/img/architecture.png)
 
+How the items connect in the prod workspace, from Fabric's own lineage view (`wh_gold` and `sm_citibike` carry the Promoted badge): [lineage-prod.png](docs/img/lineage-prod.png).
+
 ## What it is made of
 
 | Part | In Fabric | What happens there |
