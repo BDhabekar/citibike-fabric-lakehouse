@@ -1,0 +1,47 @@
+table weather_code
+	lineageTag: 99fd39b3-e21c-4e0b-8cac-33b2abc46354
+	sourceLineageTag: [dim].[weather_code]
+
+	column weather_code
+		dataType: int64
+		isHidden
+		formatString: 0
+		sourceProviderType: int
+		lineageTag: 39b395f9-360e-43a6-bd86-f90a00609339
+		sourceLineageTag: weather_code
+		summarizeBy: none
+		sourceColumn: weather_code
+
+		annotation SummarizationSetBy = Automatic
+
+	/// WMO description, for example "Slight rain".
+	column description
+		dataType: string
+		sourceProviderType: varchar(100)
+		lineageTag: a4f7170b-9403-4093-a3b9-432bf029f747
+		sourceLineageTag: description
+		summarizeBy: none
+		sourceColumn: description
+
+		annotation SummarizationSetBy = Automatic
+
+	/// clear, cloudy, fog, drizzle, rain, snow or thunderstorm.
+	column category
+		dataType: string
+		sourceProviderType: varchar(30)
+		lineageTag: 66f7b535-679e-42a6-aa5a-6e7cfcea3c60
+		sourceLineageTag: category
+		summarizeBy: none
+		sourceColumn: category
+
+		annotation SummarizationSetBy = Automatic
+
+	partition weather_code = entity
+		mode: directLake
+		source
+			entityName: weather_code
+			schemaName: dim
+			expressionSource: DatabaseQuery
+
+	annotation PBI_ResultType = Table
+
