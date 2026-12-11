@@ -36,14 +36,14 @@ As a candidate, I want a README an interviewer can read in five minutes, so that
 - **Sprint:** 5
 - **Depends on:** T080
 - **DP-700:** —
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/environments.md §5
 **Do**
 1. Index the evidence folders in ADE HQ by task; list any acceptance box whose proof is missing.
 2. Bharat takes the missing screenshots (Claude names each screen and what to capture).
 **Acceptance**
-- [ ] Every done task has its proof filed and indexed.
-**Result:** —
+- [x] Every done task has its proof filed and indexed.
+**Result:** Fri Dec 11, 2026: portfolio-hq citibike/evidence/INDEX.md (built Dec 6, kept current by each task chat) lists every done card, 83 of 83, with its file count and folder. Cards with no screenshot (T001, T002, T012, T019, T028, T040, T042, T053) are proved by commits, CI runs or the GitHub ruleset, named on their Result lines.
 
 #### T086 · Make the repo public
 - **Story:** US029
