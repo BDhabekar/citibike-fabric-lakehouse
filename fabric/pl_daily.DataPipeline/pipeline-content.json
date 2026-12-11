@@ -1,5 +1,6 @@
 {
   "properties": {
+    "description": "Daily run (T064 weather branch; T057 station branch, ADR-029 pass C). Stages: 1 ingest, 2 bronze, 3 silver, 4 gold, 5 checks. Failure path (T067): a failed stage records its error, closes its own ctl.run_log row as failed, then sp_run_end_failed closes the pl_daily row and fail_pipeline fails the run, which raises the job event the Activator alert watches (ADR-016).",
     "activities": [
       {
         "type": "SetVariable",
@@ -557,8 +558,7 @@
               },
               "type": "string"
             }
-          },
-          "sessionTag": "citibike_silver"
+          }
         },
         "policy": {
           "timeout": "0.00:30:00",
@@ -1969,8 +1969,7 @@
               },
               "type": "string"
             }
-          },
-          "sessionTag": "citibike_silver"
+          }
         },
         "policy": {
           "timeout": "0.00:30:00",
@@ -2207,8 +2206,7 @@
               },
               "type": "string"
             }
-          },
-          "sessionTag": "citibike_silver"
+          }
         },
         "policy": {
           "timeout": "0.00:30:00",
@@ -2445,8 +2443,7 @@
               },
               "type": "string"
             }
-          },
-          "sessionTag": "citibike_silver"
+          }
         },
         "policy": {
           "timeout": "0.00:30:00",

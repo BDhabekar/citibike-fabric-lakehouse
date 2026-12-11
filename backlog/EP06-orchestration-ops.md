@@ -165,7 +165,7 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 - **Sprint:** 6
 - **Depends on:** T068
 - **DP-700:** 3.3
-- **Status:** todo
+- **Status:** doing
 - **Read first:** docs/data-contracts.md §3
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -174,4 +174,4 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 3. Apply, re-run, compare.
 **Acceptance**
 - [ ] Before/after durations in the Result line; reasons in the explained notes.
-**Result:** —
+**Result:** — (in progress, Dec 11, 2026: pipeline-step change tried and reverted, see `docs/cost-and-capacity.md` §5; notebook change in Git, measured in the first run after it reaches the workspace)
