@@ -21,7 +21,7 @@ The **Sprint** field on a card is its pass number from this table. `tools/backlo
 |---|---|---|
 | `v0.1.0` | pass B (T079) | weather from the API to `dim.weather_hour`, checked and logged every day; the failure alert; the report pages Pipeline health and Demand and weather (weather visuals); the live poller filling the Eventhouse |
 | `v1.0.0` | pass C (T080) | 13 to 14 million trips for Jul–Sep 2026, station history, `fact.trip`, row-level security proved with a second user, the trip visuals, the Real-Time Dashboard and the rush-hour alert. Question 1 is answered in the Power BI report, question 2 in KQL on the dashboard. |
-| `v1.1.0` | version 1.1 | `fact.station_hour` and the report page Empty at rush hour, the forecast hours, `dim.weather_code`. Released Fri Dec 11, 2026 (PR #7 and fix PR #8, tag on `493b116`); prod station hours wait for the stream to run again. |
+| `v1.1.0` | version 1.1 | `fact.station_hour` and the report page Empty at rush hour, the forecast hours, `dim.weather_code`. Released Fri Dec 11, 2026 (PR #7 and fix PR #8, tag on `493b116`); prod station hours wait for the stream to run again. T069 and T083 dropped (Bharat, Dec 11) to publish sooner. |
 
 ## How to read the hours
 

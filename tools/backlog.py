@@ -28,7 +28,7 @@ FIELD_RE = re.compile(r"^- \*\*([A-Za-z0-9 -]+):\*\* ?(.*)$")
 RESULT_RE = re.compile(r"^\*\*Result:\*\* ?(.*)$")
 
 REQUIRED = ["Story", "ADO", "Owner", "Estimate", "Sprint", "Depends on", "DP-700", "Status", "Read first"]
-STATUSES = {"todo", "doing", "done", "blocked"}
+STATUSES = {"todo", "doing", "done", "blocked", "dropped"}
 OWNERS = ("Bharat builds", "Claude builds", "Claude writes, Bharat runs")
 
 
@@ -148,6 +148,8 @@ def cmd_check(_args) -> int:
             problems.append(f"{tid}: needs **Do** and **Acceptance** sections")
         if "**Result:**" not in text:
             problems.append(f"{tid}: needs a **Result:** line")
+        if t.fields.get("Status") == "dropped" and t.result in ("", "—"):
+            problems.append(f"{tid}: dropped but Result line does not say why")
         if t.fields.get("Status") == "done":
             if "- [ ]" in text:
                 problems.append(f"{tid}: done but has unticked acceptance boxes")

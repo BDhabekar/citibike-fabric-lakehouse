@@ -146,7 +146,7 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 - **Sprint:** 6
 - **Depends on:** T047, T051, T056, T064
 - **DP-700:** 3.2
-- **Status:** todo
+- **Status:** dropped
 - **Read first:** docs/runbooks/eventstream.md
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -155,7 +155,7 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 3. Claude records where each error type shows up into a troubleshooting table in the explained notes.
 **Acceptance**
 - [ ] Seven faults found and fixed; every planted change undone (Source control shows nothing pending afterwards).
-**Result:** —
+**Result:** Dropped, not built (Bharat, Fri Dec 11, 2026: finish and publish first). The error drills stay a DP-700 study topic; the README lists them under known gaps.
 
 #### T070 · Optimisation pass with before and after numbers
 - **Story:** US024

@@ -66,7 +66,7 @@ The full list, each with what was turned down, is in [`docs/decisions.md`](docs/
 
 ## Security
 
-The analyst gets item permission Read on `wh_gold` and nothing else: no workspace role, because Viewer would also open the lakehouses' SQL endpoints. Inside the warehouse, the role `region_analyst` can read `dim`, `rpt` and 13 columns of `fact.trip`. Exact start and end times are denied, `ride_id` is masked, and row-level security limits the analyst to their region. The predicate lets anyone with CONTROL through, because Fabric filters `db_owner` too and the pipelines would otherwise see nothing. Scripts: [`sql/security/`](sql/security/).
+The analyst gets item permission Read on `wh_gold` and nothing else: no workspace role, because Viewer would also open the lakehouses' SQL endpoints. Inside the warehouse, the role `region_analyst` can read `dim`, `rpt` and 13 columns of `fact.trip`. Exact start and end times are denied, `ride_id` is masked, and row-level security limits the analyst to their region. The predicate lets anyone with CONTROL through, because Fabric filters `db_owner` too and the pipelines would otherwise see nothing. One side effect: because the warehouse applies row-level security, the Direct Lake model falls back to DirectQuery for the analyst's queries (ADR-012). Scripts: [`sql/security/`](sql/security/).
 
 ## CI/CD
 
@@ -93,6 +93,7 @@ My first project, [olist-azure-lakehouse](https://github.com/BDhabekar/olist-azu
 ## Known gaps
 
 - Hourly station history in prod is empty for now. The prod stream was paused on Dec 9, 2026 to save trial capacity, and turning on OneLake availability did not copy the polls already in the Eventhouse, so `fact.station_hour` fills from the next time the stream runs. Dev holds the worked example.
+- Two version 1.1 tasks were dropped to publish sooner: planted-fault error drills (T069) and an on-screen demo of the Direct Lake fallback (T083).
 - Alert rules are built by hand per stage, because a rule stores its recipient in plain text.
 - The trial ends late December 2026. The repo keeps the whole project; a live demo after that would need a paid capacity.
 

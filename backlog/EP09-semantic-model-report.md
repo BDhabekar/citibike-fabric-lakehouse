@@ -55,7 +55,7 @@ As an operations lead, I want one page for demand against weather, one for empty
 - **Sprint:** 6
 - **Depends on:** T072, T081
 - **DP-700:** 3.1, 3.3
-- **Status:** todo
+- **Status:** dropped
 - **Read first:** docs/decisions.md ADR-012, ADR-013
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -64,4 +64,4 @@ As an operations lead, I want one page for demand against weather, one for empty
 3. With Performance analyzer (or the model's query view), show one visual answered in Direct Lake for Bharat and in DirectQuery when the analyst's RLS applies.
 **Acceptance**
 - [ ] Both behaviours seen and screenshotted; the explanation is in the explained notes and becomes a README paragraph.
-**Result:** —
+**Result:** Dropped, not built (Bharat, Fri Dec 11, 2026: finish and publish first). Direct Lake's fallback to DirectQuery under warehouse RLS is explained in ADR-012 and the README, not shown on screen.
