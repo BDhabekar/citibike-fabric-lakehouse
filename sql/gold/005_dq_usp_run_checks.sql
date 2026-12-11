@@ -215,12 +215,12 @@ BEGIN
                   FROM fact.station_hour
                 UNION ALL
                 SELECT 'fact.station_hour', 'station_hour_empty_within_samples', 'error', COUNT_BIG(*),
-                       SUM(CAST(CASE WHEN minutes_empty > samples OR minutes_full > samples THEN 1 ELSE 0 END AS bigint)), 0
+                       COALESCE(SUM(CAST(CASE WHEN minutes_empty > samples OR minutes_full > samples THEN 1 ELSE 0 END AS bigint)), 0), 0
                   FROM fact.station_hour
                  WHERE hour_utc >= @window_from AND hour_utc < @window_to
                 UNION ALL
                 SELECT 'fact.station_hour', 'station_hour_station_known', 'warn', COUNT_BIG(*),
-                       SUM(CAST(CASE WHEN station_version_key = -1 THEN 1 ELSE 0 END AS bigint)), 5
+                       COALESCE(SUM(CAST(CASE WHEN station_version_key = -1 THEN 1 ELSE 0 END AS bigint)), 0), 5
                   FROM fact.station_hour
                  WHERE hour_utc >= @window_from AND hour_utc < @window_to
                ) AS c;
