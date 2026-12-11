@@ -22,6 +22,8 @@ Seen in T071 (Dec 6, 2026): `wh_gold` in dev shared with the analyst, item permi
 
 Seen in T072 (Dec 6, 2026): enrolling the analyst in dev's `wh_gold` made Fabric commit a database-user file named after the sign-in name to public `dev`; the analyst was taken out of dev's role and the history rewritten (ADR-038). Role members and `sec.user_region` rows live in test and prod only.
 
+Seen in T073 (Dec 11, 2026): dev's `lh_bronze` already had OneLake security on (the role list opened with `DefaultReader` only, no opt-in step). It now holds an empty Grant role `SeedReaders` (Read on `Files/seed` only; role names allow letters and digits only). For the test the analyst was a member and had item Read on `lh_bronze` without ReadAll; signed in, they saw `Files/seed` alone and tables failed to load. Both the share and the membership were removed the same evening. `DataAccessRoles` stays `Disabled` in `fabric/lh_bronze.Lakehouse/alm.settings.json` so role members never reach this public repo.
+
 Seen in T014 (Oct 28, 2026): the Contact information Email of the tenant admin user in Entra is set to a plus form of the Gmail address (`<alert-email>` with a `+fabric` tag, the real value kept out of this file). Activator alert emails go to that user and reach the Gmail inbox. Leave it set; the failure alert depends on it (ADR-016).
 
 ## 2. Capacity

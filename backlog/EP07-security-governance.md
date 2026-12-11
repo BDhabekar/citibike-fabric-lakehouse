@@ -56,7 +56,7 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 - **Sprint:** 6
 - **Depends on:** T071
 - **DP-700:** 1.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/environments.md §1
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -64,9 +64,9 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 2. If the feature is available in the tenant: on `lh_bronze`, create a role `seed_readers` granting Read on `Files/seed` only; add the analyst; give the analyst Read on `lh_bronze`; sign in as the analyst and confirm only `seed` is visible. Then remove the analyst's access to `lh_bronze`.
 3. If it is not available: Claude writes the steps and expected behaviour into the explained notes as theory, and the Result line says so.
 **Acceptance**
-- [ ] Either a working folder-level test with screenshots, or the theory note and the reason.
-- [ ] The analyst has no access to `lh_bronze` at the end.
-**Result:** —
+- [x] Either a working folder-level test with screenshots, or the theory note and the reason.
+- [x] The analyst has no access to `lh_bronze` at the end.
+**Result:** Dev lh_bronze (OneLake security already on, no opt-in): Grant role SeedReaders, Read on Files/seed only (card's seed_readers refused, letters and digits only); analyst with item Read and no ReadAll saw only Files/seed, read wmo_weather_codes.csv, tables would not load; share and role membership removed after, empty role kept; DataAccessRoles stays Disabled in Git so no member reaches the repo
 
 #### T074 · Endorsement, descriptions, lineage and the audit log
 - **Story:** US025
