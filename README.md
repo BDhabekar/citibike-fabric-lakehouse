@@ -5,7 +5,7 @@ A data platform for New York's Citi Bike system, built end to end in Microsoft F
 1. **How does weather drive ride demand?** Trips per day and per hour against temperature and rain, for members and casual riders.
 2. **Which stations run empty at rush hour?** Live: which stations have no bikes right now, and an email listing every station that has been empty for 15 minutes on a weekday morning (7 to 10) or evening (4 to 7), New York time.
 
-Version 1.0 is in production (tag `v1.0.0`, December 2026). Prod holds 15,218,766 trips for July to September 2026, the weather archive from July onwards, the station history, and a live feed of about 2,500 stations a minute.
+Version 1.1 is in production (tag `v1.1.0`, December 11, 2026). Prod holds 24,033,921 trips for July to November 2026, the weather archive from July onwards plus a five-day forecast, the station history, and a live feed of about 2,500 stations a minute when the stream runs. Version 1.1 added hourly station history in the warehouse (`fact.station_hour` and the report page Empty at rush hour), the forecast source, a Dataflow Gen2 for the weather codes, table maintenance, a tuning pass and governance.
 
 ![Architecture](docs/img/architecture.png)
 
@@ -92,7 +92,7 @@ My first project, [olist-azure-lakehouse](https://github.com/BDhabekar/olist-azu
 
 ## Known gaps
 
-- Version 1.1 is not built: hourly station history in the warehouse, the weather forecast source, a Dataflow Gen2, a tuning pass and governance. The rush-hour question is answered live, not yet as a ranked history.
+- Hourly station history in prod is empty for now. The prod stream was paused on Dec 9, 2026 to save trial capacity, and turning on OneLake availability did not copy the polls already in the Eventhouse, so `fact.station_hour` fills from the next time the stream runs. Dev holds the worked example.
 - Alert rules are built by hand per stage, because a rule stores its recipient in plain text.
 - The trial ends late December 2026. The repo keeps the whole project; a live demo after that would need a paid capacity.
 
