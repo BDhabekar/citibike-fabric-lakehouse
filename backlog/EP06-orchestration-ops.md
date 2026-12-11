@@ -160,12 +160,12 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 #### T070 · Optimisation pass with before and after numbers
 - **Story:** US024
 - **ADO:** #122
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 60 min
 - **Sprint:** 6
 - **Depends on:** T068
 - **DP-700:** 3.3
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/data-contracts.md §3
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -173,5 +173,5 @@ As an operator, I want to see what ran, what it cost in capacity, and why someth
 2. Claude lays out options (broadcast join for small dimensions, partition count, caching a reused DataFrame; for the pipeline, parallelism and batch counts) and recommends one each.
 3. Apply, re-run, compare.
 **Acceptance**
-- [ ] Before/after durations in the Result line; reasons in the explained notes.
-**Result:** — (in progress, Dec 11, 2026: pipeline-step change tried and reverted, see `docs/cost-and-capacity.md` §5; notebook change in Git, measured in the first run after it reaches the workspace)
+- [x] Before/after durations in the Result line; reasons in the explained notes.
+**Result:** Fri Dec 11, 2026: dev pl_daily before 12 min 56 s (15:15 IST; nb_silver_status_hourly refused once with HTTP 430 and retried after 60 s), after 10 min 27 s (16:14 IST, no 430 this time). Pipeline step: high concurrency for pipelines with session tag citibike_silver made the run fail in 5 min 31 s (the bronze notebooks' shared session held the F4's only Spark slot, nb_silver_weather refused twice), reverted the same afternoon. Notebook step: shuffle partitions 8 in nb_silver_station_scd2; activity 1 min 36 s to 1 min 05 s (most of that is session-start variance), Spark: the 4.0 s stage of 200 tasks is gone, longest job 1.47 s.
