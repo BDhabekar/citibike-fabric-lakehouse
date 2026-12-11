@@ -187,12 +187,12 @@ As an analyst, I want gold to reconcile with silver and to answer quickly, so th
 #### T063 · Warehouse performance review
 - **Story:** US022
 - **ADO:** #110
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 6
 - **Depends on:** T061
 - **DP-700:** 3.3
-- **Status:** todo
+- **Status:** done
 - **Read first:** docs/data-contracts.md §5
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -200,5 +200,5 @@ As an analyst, I want gold to reconcile with silver and to answer quickly, so th
 2. Claude explains statistics, result-set caching and data clustering options that exist at the time (checked on Microsoft's pages), recommends at most one change, and Bharat applies it.
 3. Re-run and compare.
 **Acceptance**
-- [ ] Before/after times in the Result line; the reason for the change (or for no change) in the explained notes.
-**Result:** —
+- [x] Before/after times in the Result line; the reason for the change (or for no change) in the explained notes.
+**Result:** Fri Dec 11, 2026: dev wh_gold (fact.trip 3,859,605 rows) warm times: v_trip_daily_weather 0.336 s, v_station_rush_empty 0.189 s (0 rows, no weekday rush hour in the data yet), v_pipeline_health 0.141 s, all three 0.534 s. No change made: statistics are automatic, result set caching (on by default) cannot apply (RLS on fact.trip and fact.station_hour, RANK() OVER, ctl.run_log under 100,000 rows), data clustering helps only filtered queries. Candidate if prod slicer queries slow: CLUSTER BY (trip_date_key) on fact.trip. Query insights in dev had no rows after Dec 9 13:32 UTC, so the editor's timings were used.
