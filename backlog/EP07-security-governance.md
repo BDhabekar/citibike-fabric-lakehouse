@@ -71,12 +71,12 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 #### T074 · Endorsement, descriptions, lineage and the audit log
 - **Story:** US025
 - **ADO:** #129
-- **Owner:** Bharat builds (Claude guides)
+- **Owner:** Claude builds
 - **Estimate:** 30 min
 - **Sprint:** 6
 - **Depends on:** T071
 - **DP-700:** 1.3
-- **Status:** doing
+- **Status:** done
 - **Read first:** docs/architecture.md §4
 **Version 1.1 (ADR-029).** Not in version 1.0; built after T080, and only if the trial still has days left.
 **Do**
@@ -85,6 +85,6 @@ As a data owner, I want analysts to see only what their job needs, so that trip 
 3. Admin portal → Audit logs: see where Fabric activities are logged (Microsoft Purview); find one of today's events if the tenant has access; otherwise note what the page says.
 4. Sensitivity labels: Claude explains them for the exam; the tenant has no information-protection licence, so nothing is applied (named in the Result line).
 **Acceptance**
-- [ ] Promoted badge and descriptions visible; lineage screenshot filed.
-- [ ] The audit-log finding in the Result line.
-**Result:** —
+- [x] Promoted badge and descriptions visible; lineage screenshot filed.
+- [x] The audit-log finding in the Result line.
+**Result:** 29 Git items carry a one-line description in .platform (dev Update all 17:37 IST, synced adf8032, shown on hover; test and prod with v1.1.0; es_station_status, kqldb_citibike, the SQL endpoints and act_citibike_alerts not in Git, left without); wh_gold and sm_citibike Promoted in dev and prod (prod had none: deployment pipelines do not copy endorsement; prod model Make discoverable on); Certified and Master data greyed, no certifiers named; prod lineage in docs/img/lineage-prod.png, env, vl, nb_lib_common and the Activator unlinked; audit: Admin portal points to Purview Audit, which is not recording in this tenant (Start recording offered, not switched on), no event to find; wh_gold SQL audit logs off; sensitivity labels greyed, no Information Protection licence, none applied
